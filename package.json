@@ -1,6 +1,6 @@
 {
   "name": "game-of-wheel",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "Game of Wheel — Interactive Physics Prize & Decision Spinner with Live QR Host Rooms",
   "main": "server.js",
   "engines": {

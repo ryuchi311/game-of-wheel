@@ -612,7 +612,7 @@
                 <div class="flex items-center gap-2.5">
                     <img src="/images/favicon.png" alt="Game of Wheel Logo" width="20" height="20" class="w-5 h-5 rounded object-cover">
                     <span class="font-bold text-slate-200">Game of Wheel</span>
-                    <span id="appVersion" class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-white/5 border border-white/10 text-slate-300">v1.2.1</span>
+                    <span id="appVersion" class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-white/5 border border-white/10 text-slate-300">v1.2.2</span>
                     <span>·</span>
                     <span>Physics Prize &amp; Decision Spinner</span>
                 </div>
@@ -621,6 +621,10 @@
                     <button id="footerInstallBtn" type="button" class="font-semibold text-[#8BBBE0] hover:text-white transition flex items-center gap-1.5">
                         <i class="fa-solid fa-download text-[10px]"></i>
                         <span>Install App</span>
+                    </button>
+                    <button id="footerFeedbackBtn" type="button" class="font-semibold text-[#8BBBE0] hover:text-white transition flex items-center gap-1.5">
+                        <i class="fa-regular fa-comment-dots"></i>
+                        <span>Send Feedback</span>
                     </button>
                     <button id="footerDonateBtn" type="button" class="font-semibold text-[#FF9419] hover:text-white transition">
                         Support Project
@@ -770,6 +774,62 @@
                         <p class="text-[11px] text-slate-300">Scan with GCash, Maya, or any InstaPay-supported banking app.</p>
                     </div>
                 </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- User Feedback Modal -->
+    <div id="feedbackModal" role="dialog" aria-modal="true" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-[#0B0914]/80 backdrop-blur-md overflow-y-auto">
+        <div class="game-clipboard-card animate-modal-pop max-w-md w-full relative my-auto">
+            <button id="closeFeedbackModalBtn" type="button" aria-label="Close Feedback Modal" class="game-btn game-btn-slate game-circle-btn absolute top-4 right-4 w-8 h-8 flex items-center justify-center z-20">
+                <i class="fa-solid fa-xmark text-xs"></i>
+            </button>
+
+            <div class="game-clipboard-inner p-6">
+                <div class="text-left mb-4">
+                    <span class="text-[11px] font-mono font-semibold uppercase tracking-wider text-[#8BBBE0]">Player Feedback</span>
+                    <h3 class="font-display text-lg font-bold text-white mt-0.5">Send Feedback</h3>
+                    <p class="text-xs text-slate-300 mt-1">Found a bug or have an idea? Let us know what you think.</p>
+                </div>
+
+                <form id="feedbackForm" class="space-y-3.5 text-left">
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-300 mb-1.5">Rating (optional)</label>
+                        <div id="feedbackRatingGroup" class="flex items-center gap-1.5">
+                            <button type="button" data-rating="1" aria-label="Rate 1 star" class="feedback-star-btn w-8 h-8 rounded-lg bg-[#18152C] border border-white/15 text-slate-400 hover:text-[#FF9419] transition flex items-center justify-center text-sm"><i class="fa-solid fa-star"></i></button>
+                            <button type="button" data-rating="2" aria-label="Rate 2 stars" class="feedback-star-btn w-8 h-8 rounded-lg bg-[#18152C] border border-white/15 text-slate-400 hover:text-[#FF9419] transition flex items-center justify-center text-sm"><i class="fa-solid fa-star"></i></button>
+                            <button type="button" data-rating="3" aria-label="Rate 3 stars" class="feedback-star-btn w-8 h-8 rounded-lg bg-[#18152C] border border-white/15 text-slate-400 hover:text-[#FF9419] transition flex items-center justify-center text-sm"><i class="fa-solid fa-star"></i></button>
+                            <button type="button" data-rating="4" aria-label="Rate 4 stars" class="feedback-star-btn w-8 h-8 rounded-lg bg-[#18152C] border border-white/15 text-slate-400 hover:text-[#FF9419] transition flex items-center justify-center text-sm"><i class="fa-solid fa-star"></i></button>
+                            <button type="button" data-rating="5" aria-label="Rate 5 stars" class="feedback-star-btn w-8 h-8 rounded-lg bg-[#18152C] border border-white/15 text-slate-400 hover:text-[#FF9419] transition flex items-center justify-center text-sm"><i class="fa-solid fa-star"></i></button>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label for="feedbackCategory" class="block text-[11px] font-semibold text-slate-300 mb-1.5">Category</label>
+                        <select id="feedbackCategory" class="w-full h-9 bg-[#18152C] text-slate-100 text-xs rounded-xl px-3 border border-white/15 focus:outline-none focus:border-[#8BBBE0] transition">
+                            <option value="general">General Feedback</option>
+                            <option value="feature">Feature Request</option>
+                            <option value="bug">Bug Report</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label for="feedbackMessage" class="block text-[11px] font-semibold text-slate-300 mb-1.5">Message <span class="text-[#FF69A4]">*</span></label>
+                        <textarea id="feedbackMessage" rows="4" maxlength="2000" required placeholder="Share your thoughts, ideas, or bug details..." class="w-full bg-[#18152C] text-slate-100 text-xs rounded-xl p-3 border border-white/15 focus:outline-none focus:border-[#8BBBE0] transition resize-none placeholder:text-slate-500"></textarea>
+                    </div>
+
+                    <div>
+                        <label for="feedbackContact" class="block text-[11px] font-semibold text-slate-300 mb-1.5">Contact / Handle (optional)</label>
+                        <input id="feedbackContact" type="text" maxlength="120" placeholder="Email, Discord, or @handle" class="w-full h-9 bg-[#18152C] text-slate-100 text-xs rounded-xl px-3 border border-white/15 focus:outline-none focus:border-[#8BBBE0] transition placeholder:text-slate-500">
+                    </div>
+
+                    <p id="feedbackStatus" class="hidden text-xs font-medium rounded-lg px-3 py-2"></p>
+
+                    <button id="submitFeedbackBtn" type="submit" class="game-btn game-btn-blue w-full py-2.5 px-4 text-xs sm:text-sm flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-paper-plane text-xs"></i>
+                        <span>Submit Feedback</span>
+                    </button>
+                </form>
             </div>
         </div>
     </div>

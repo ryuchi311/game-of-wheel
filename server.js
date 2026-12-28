@@ -186,6 +186,54 @@ const server = http.createServer(async (req, res) => {
         });
     }
 
+    // 1b. User Feedback Endpoint (saves submissions to data/feedback.json)
+    if (pathname === '/api/feedback' && req.method === 'POST') {
+        try {
+            const body = await parseJsonBody(req);
+            const message = String(body.message || '').trim().slice(0, 2000);
+            if (!message) {
+                return sendJson(res, 400, { error: 'Feedback message is required.' });
+            }
+
+            const ratingNum = Number(body.rating);
+            const rating = Number.isInteger(ratingNum) && ratingNum >= 1 && ratingNum <= 5 ? ratingNum : null;
+            const allowedCategories = ['general', 'bug', 'feature'];
+            const category = allowedCategories.includes(body.category) ? body.category : 'general';
+            const contact = String(body.contact || '').trim().slice(0, 120);
+
+            const dataDir = path.join(__dirname, 'data');
+            const feedbackFile = path.join(dataDir, 'feedback.json');
+            fs.mkdirSync(dataDir, { recursive: true });
+
+            let entries = [];
+            if (fs.existsSync(feedbackFile)) {
+                try {
+                    const raw = fs.readFileSync(feedbackFile, 'utf8');
+                    const parsed = JSON.parse(raw);
+                    if (Array.isArray(parsed)) entries = parsed;
+                } catch {
+                    entries = [];
+                }
+            }
+
+            const entry = {
+                id: crypto.randomUUID ? crypto.randomUUID() : crypto.randomBytes(8).toString('hex'),
+                timestamp: new Date().toISOString(),
+                rating,
+                category,
+                message,
+                ...(contact ? { contact } : {})
+            };
+
+            entries.push(entry);
+            fs.writeFileSync(feedbackFile, JSON.stringify(entries, null, 2), 'utf8');
+
+            return sendJson(res, 201, { ok: true, id: entry.id });
+        } catch (err) {
+            return sendJson(res, 400, { error: 'Invalid feedback payload.' });
+        }
+    }
+
     // 2. Create or Resume a Live Room (Host)
     if (pathname === '/api/rooms' && req.method === 'POST') {
         try {

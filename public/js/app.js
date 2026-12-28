@@ -123,6 +123,17 @@ const footerDonateBtn = document.getElementById('footerDonateBtn');
 const donateModal = document.getElementById('donateModal');
 const closeDonateModalBtn = document.getElementById('closeDonateModalBtn');
 
+const footerFeedbackBtn = document.getElementById('footerFeedbackBtn');
+const feedbackModal = document.getElementById('feedbackModal');
+const closeFeedbackModalBtn = document.getElementById('closeFeedbackModalBtn');
+const feedbackForm = document.getElementById('feedbackForm');
+const feedbackRatingGroup = document.getElementById('feedbackRatingGroup');
+const feedbackCategory = document.getElementById('feedbackCategory');
+const feedbackMessage = document.getElementById('feedbackMessage');
+const feedbackContact = document.getElementById('feedbackContact');
+const feedbackStatus = document.getElementById('feedbackStatus');
+const submitFeedbackBtn = document.getElementById('submitFeedbackBtn');
+
 const installAppBtn = document.getElementById('installAppBtn');
 const footerInstallBtn = document.getElementById('footerInstallBtn');
 const installAppModal = document.getElementById('installAppModal');
@@ -219,7 +230,7 @@ async function copyTextToClipboard(text) {
 }
 
 function syncModalBodyLock() {
-    const anyModalOpen = [winnerModal, donateModal, themeModal, hostQrModal, installAppModal].some(
+    const anyModalOpen = [winnerModal, donateModal, feedbackModal, themeModal, hostQrModal, installAppModal].some(
         (el) => el && !el.classList.contains('hidden')
     );
     document.body.classList.toggle('modal-open', anyModalOpen);
@@ -1534,6 +1545,100 @@ if (closeDonateModalBtn) closeDonateModalBtn.addEventListener('click', closeDona
 if (donateModal) {
     donateModal.addEventListener('click', (e) => {
         if (e.target === donateModal) closeDonateModal();
+    });
+}
+
+let selectedFeedbackRating = null;
+
+function setFeedbackRating(rating) {
+    selectedFeedbackRating = rating;
+    if (!feedbackRatingGroup) return;
+    feedbackRatingGroup.querySelectorAll('.feedback-star-btn').forEach((btn) => {
+        const val = Number(btn.dataset.rating);
+        const active = rating !== null && val <= rating;
+        btn.classList.toggle('text-[#FF9419]', active);
+        btn.classList.toggle('border-[#FF9419]/60', active);
+        btn.classList.toggle('text-slate-400', !active);
+        btn.classList.toggle('border-white/15', !active);
+    });
+}
+
+function openFeedbackModal() {
+    if (!feedbackModal) return;
+    if (feedbackStatus) {
+        feedbackStatus.classList.add('hidden');
+        feedbackStatus.textContent = '';
+    }
+    feedbackModal.classList.remove('hidden');
+    feedbackModal.classList.add('flex');
+    syncModalBodyLock();
+    if (feedbackMessage) feedbackMessage.focus();
+}
+
+function closeFeedbackModal() {
+    if (!feedbackModal) return;
+    feedbackModal.classList.add('hidden');
+    feedbackModal.classList.remove('flex');
+    syncModalBodyLock();
+    armSpinGuard(450);
+}
+
+if (footerFeedbackBtn) footerFeedbackBtn.addEventListener('click', openFeedbackModal);
+if (closeFeedbackModalBtn) closeFeedbackModalBtn.addEventListener('click', closeFeedbackModal);
+if (feedbackModal) {
+    feedbackModal.addEventListener('click', (e) => {
+        if (e.target === feedbackModal) closeFeedbackModal();
+    });
+}
+if (feedbackRatingGroup) {
+    feedbackRatingGroup.addEventListener('click', (e) => {
+        const btn = e.target.closest('.feedback-star-btn');
+        if (!btn) return;
+        const val = Number(btn.dataset.rating);
+        setFeedbackRating(selectedFeedbackRating === val ? null : val);
+    });
+}
+if (feedbackForm) {
+    feedbackForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const message = feedbackMessage ? feedbackMessage.value.trim() : '';
+        if (!message) return;
+
+        if (submitFeedbackBtn) submitFeedbackBtn.disabled = true;
+        if (feedbackStatus) {
+            feedbackStatus.classList.add('hidden');
+            feedbackStatus.textContent = '';
+        }
+
+        try {
+            const res = await fetch('/api/feedback', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    rating: selectedFeedbackRating,
+                    category: feedbackCategory ? feedbackCategory.value : 'general',
+                    message,
+                    contact: feedbackContact ? feedbackContact.value.trim() : ''
+                })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(data.error || 'Failed to submit feedback.');
+
+            feedbackForm.reset();
+            setFeedbackRating(null);
+            if (feedbackStatus) {
+                feedbackStatus.textContent = 'Thank you! Your feedback has been saved.';
+                feedbackStatus.className = 'text-xs font-medium rounded-lg px-3 py-2 bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+            }
+            setTimeout(closeFeedbackModal, 1200);
+        } catch (err) {
+            if (feedbackStatus) {
+                feedbackStatus.textContent = err.message || 'Could not send feedback. Please try again.';
+                feedbackStatus.className = 'text-xs font-medium rounded-lg px-3 py-2 bg-rose-500/15 text-rose-300 border border-rose-500/30';
+            }
+        } finally {
+            if (submitFeedbackBtn) submitFeedbackBtn.disabled = false;
+        }
     });
 }
 
