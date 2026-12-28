@@ -1,6 +1,8 @@
 /**
  * ============================================================================
  * PROCEDURAL MULTI-THEME SOUND & BACKGROUND MUSIC ENGINE (TONE.JS)
+ * Idle-preloads Tone.js so iOS Safari & mobile Chrome unlock Web Audio
+ * synchronously on the very first user tap without silent first-spin lag.
  * ============================================================================
  */
 import { SCALE_NOTES, BGM_PATTERNS } from './config.js';
@@ -8,7 +10,7 @@ import { state } from './state.js';
 
 let toneScriptPromise = null;
 
-function ensureToneLoaded() {
+export function preloadTone() {
     if (typeof window.Tone !== 'undefined') {
         return Promise.resolve(window.Tone);
     }
@@ -19,7 +21,10 @@ function ensureToneLoaded() {
         s.src = '/vendor/tone.min.js';
         s.async = true;
         s.onload = () => resolve(window.Tone);
-        s.onerror = reject;
+        s.onerror = (err) => {
+            toneScriptPromise = null;
+            reject(err);
+        };
         document.head.appendChild(s);
     });
     return toneScriptPromise;
@@ -28,7 +33,9 @@ function ensureToneLoaded() {
 class SoundEngine {
     constructor() {
         this.initialized = false;
+        this.initPromise = null;
         this.tickStep = 0;
+        this.lastTickTime = 0;
         this.bgmStep = 0;
         this.bgmInterval = null;
         this.woodSynth = null;
@@ -40,136 +47,168 @@ class SoundEngine {
         this.bgmBassSynth = null;
         this.bgmPadSynth = null;
         this.bgmLeadSynth = null;
+
+        // Pause BGM cleanly while mobile screen/tab is backgrounded
+        if (typeof document !== 'undefined') {
+            document.addEventListener('visibilitychange', () => {
+                if (document.hidden) {
+                    this.stopBGM();
+                } else if (state.bgmEnabled && state.bgmTrack !== 'off' && this.initialized) {
+                    this.startBGM();
+                }
+            });
+        }
+    }
+
+    /**
+     * Call synchronously inside click/tap handlers so mobile Safari unlocks AudioContext immediately.
+     */
+    unlock() {
+        if (typeof window.Tone !== 'undefined' && window.Tone.context && window.Tone.context.state !== 'running') {
+            try {
+                window.Tone.start().catch(() => {});
+            } catch (e) {}
+        }
     }
 
     async init() {
+        this.unlock();
         if (this.initialized) return;
-        try {
-            await ensureToneLoaded();
-            await Tone.start();
+        if (this.initPromise) return this.initPromise;
 
-            // 1. Crisp percussive peg click / woodblock
-            this.woodSynth = new Tone.MembraneSynth({
-                pitchDecay: 0.012,
-                octaves: 2.5,
-                oscillator: { type: 'sine' },
-                envelope: {
-                    attack: 0.001,
-                    decay: 0.045,
-                    sustain: 0,
-                    release: 0.02
+        this.initPromise = (async () => {
+            try {
+                await preloadTone();
+                await Tone.start();
+
+                // 1. Crisp percussive peg click / woodblock
+                this.woodSynth = new Tone.MembraneSynth({
+                    pitchDecay: 0.012,
+                    octaves: 2.5,
+                    oscillator: { type: 'sine' },
+                    envelope: {
+                        attack: 0.001,
+                        decay: 0.045,
+                        sustain: 0,
+                        release: 0.02
+                    }
+                }).toDestination();
+                this.woodSynth.volume.value = -8;
+
+                // 2. Melodic FM Marimba / Chime Bell synth for musical ticks
+                this.bellSynth = new Tone.PolySynth(Tone.FMSynth, {
+                    harmonicity: 3,
+                    modulationIndex: 8,
+                    oscillator: { type: 'sine' },
+                    envelope: {
+                        attack: 0.001,
+                        decay: 0.14,
+                        sustain: 0,
+                        release: 0.08
+                    },
+                    modulation: { type: 'triangle' },
+                    modulationEnvelope: {
+                        attack: 0.001,
+                        decay: 0.08,
+                        sustain: 0,
+                        release: 0.04
+                    }
+                }).toDestination();
+                this.bellSynth.volume.value = -9;
+
+                // 3. Futuristic Cyber Synth for sci-fi ticks
+                this.cyberSynth = new Tone.Synth({
+                    oscillator: { type: 'sawtooth' },
+                    envelope: {
+                        attack: 0.002,
+                        decay: 0.07,
+                        sustain: 0,
+                        release: 0.04
+                    }
+                }).toDestination();
+                this.cyberSynth.volume.value = -13;
+
+                // 4. 8-Bit Square Wave Retro Synth
+                this.retroSynth = new Tone.Synth({
+                    oscillator: { type: 'square' },
+                    envelope: {
+                        attack: 0.001,
+                        decay: 0.06,
+                        sustain: 0,
+                        release: 0.02
+                    }
+                }).toDestination();
+                this.retroSynth.volume.value = -14;
+
+                // 5. Deep Sub-Bass Impact for dramatic lock-in & launch
+                this.subSynth = new Tone.MembraneSynth({
+                    pitchDecay: 0.06,
+                    octaves: 4,
+                    oscillator: { type: 'sine' },
+                    envelope: {
+                        attack: 0.002,
+                        decay: 0.35,
+                        sustain: 0,
+                        release: 0.18
+                    }
+                }).toDestination();
+                this.subSynth.volume.value = -5;
+
+                // 6. Rich Polyphonic Brass/Chime Synth for Victory Fanfares
+                this.winSynth = new Tone.PolySynth(Tone.Synth, {
+                    oscillator: { type: 'triangle8' },
+                    envelope: {
+                        attack: 0.015,
+                        decay: 0.35,
+                        sustain: 0.25,
+                        release: 0.9
+                    }
+                }).toDestination();
+                this.winSynth.volume.value = -5;
+
+                // 7. Background Music Synths (Bass, Chord Pad, Melody Lead)
+                this.bgmBassSynth = new Tone.Synth({
+                    oscillator: { type: 'triangle' },
+                    envelope: { attack: 0.01, decay: 0.18, sustain: 0.1, release: 0.15 }
+                }).toDestination();
+                this.bgmBassSynth.volume.value = -15;
+
+                this.bgmPadSynth = new Tone.PolySynth(Tone.Synth, {
+                    oscillator: { type: 'sine' },
+                    envelope: { attack: 0.04, decay: 0.3, sustain: 0.25, release: 0.5 }
+                }).toDestination();
+                this.bgmPadSynth.volume.value = -20;
+
+                this.bgmLeadSynth = new Tone.Synth({
+                    oscillator: { type: 'amsine' },
+                    envelope: { attack: 0.005, decay: 0.15, sustain: 0.05, release: 0.2 }
+                }).toDestination();
+                this.bgmLeadSynth.volume.value = -16;
+
+                this.initialized = true;
+            } catch (err) {
+                console.warn('Audio initialization skipped:', err);
+            } finally {
+                if (!this.initialized) {
+                    this.initPromise = null;
                 }
-            }).toDestination();
-            this.woodSynth.volume.value = -8;
+            }
+        })();
 
-            // 2. Melodic FM Marimba / Chime Bell synth for musical ticks
-            this.bellSynth = new Tone.PolySynth(Tone.FMSynth, {
-                harmonicity: 3,
-                modulationIndex: 8,
-                oscillator: { type: 'sine' },
-                envelope: {
-                    attack: 0.001,
-                    decay: 0.14,
-                    sustain: 0,
-                    release: 0.08
-                },
-                modulation: { type: 'triangle' },
-                modulationEnvelope: {
-                    attack: 0.001,
-                    decay: 0.08,
-                    sustain: 0,
-                    release: 0.04
-                }
-            }).toDestination();
-            this.bellSynth.volume.value = -9;
-
-            // 3. Futuristic Cyber Synth for sci-fi ticks
-            this.cyberSynth = new Tone.Synth({
-                oscillator: { type: 'sawtooth' },
-                envelope: {
-                    attack: 0.002,
-                    decay: 0.07,
-                    sustain: 0,
-                    release: 0.04
-                }
-            }).toDestination();
-            this.cyberSynth.volume.value = -13;
-
-            // 4. 8-Bit Square Wave Retro Synth
-            this.retroSynth = new Tone.Synth({
-                oscillator: { type: 'square' },
-                envelope: {
-                    attack: 0.001,
-                    decay: 0.06,
-                    sustain: 0,
-                    release: 0.02
-                }
-            }).toDestination();
-            this.retroSynth.volume.value = -14;
-
-            // 5. Deep Sub-Bass Impact for dramatic lock-in & launch
-            this.subSynth = new Tone.MembraneSynth({
-                pitchDecay: 0.06,
-                octaves: 4,
-                oscillator: { type: 'sine' },
-                envelope: {
-                    attack: 0.002,
-                    decay: 0.35,
-                    sustain: 0,
-                    release: 0.18
-                }
-            }).toDestination();
-            this.subSynth.volume.value = -5;
-
-            // 6. Rich Polyphonic Brass/Chime Synth for Victory Fanfares
-            this.winSynth = new Tone.PolySynth(Tone.Synth, {
-                oscillator: { type: 'triangle8' },
-                envelope: {
-                    attack: 0.015,
-                    decay: 0.35,
-                    sustain: 0.25,
-                    release: 0.9
-                }
-            }).toDestination();
-            this.winSynth.volume.value = -5;
-
-            // 7. Background Music Synths (Bass, Chord Pad, Melody Lead)
-            this.bgmBassSynth = new Tone.Synth({
-                oscillator: { type: 'triangle' },
-                envelope: { attack: 0.01, decay: 0.18, sustain: 0.1, release: 0.15 }
-            }).toDestination();
-            this.bgmBassSynth.volume.value = -15;
-
-            this.bgmPadSynth = new Tone.PolySynth(Tone.Synth, {
-                oscillator: { type: 'sine' },
-                envelope: { attack: 0.04, decay: 0.3, sustain: 0.25, release: 0.5 }
-            }).toDestination();
-            this.bgmPadSynth.volume.value = -20;
-
-            this.bgmLeadSynth = new Tone.Synth({
-                oscillator: { type: 'amsine' },
-                envelope: { attack: 0.005, decay: 0.15, sustain: 0.05, release: 0.2 }
-            }).toDestination();
-            this.bgmLeadSynth.volume.value = -16;
-
-            this.initialized = true;
-        } catch (err) {
-            console.warn('Audio initialization skipped:', err);
-        }
+        return this.initPromise;
     }
 
     async startBGM() {
         await this.init();
         this.stopBGM();
-        if (!state.bgmEnabled || state.bgmTrack === 'off') return;
+        if (!state.bgmEnabled || state.bgmTrack === 'off' || document.hidden) return;
 
         const pattern = BGM_PATTERNS[state.bgmTrack] || BGM_PATTERNS.showtime;
-        // 8th-note step duration in ms
         const stepMs = Math.round((60 / pattern.bpm) * 500);
         this.bgmStep = 0;
 
         this.bgmInterval = setInterval(() => {
-            if (!state.bgmEnabled || !this.initialized) return;
+            if (!state.bgmEnabled || !this.initialized || document.hidden) return;
             try {
                 const p = BGM_PATTERNS[state.bgmTrack] || BGM_PATTERNS.showtime;
                 const idx = this.bgmStep % 16;
@@ -205,8 +244,10 @@ class SoundEngine {
     playSpinStart() {
         if (!state.soundEnabled || !this.initialized) return;
         try {
-            const now = Tone.now();
+            this.unlock();
+            const now = Tone.now() + 0.005;
             this.tickStep = 0;
+            this.lastTickTime = now;
             const launchNotes = ['C4', 'G4', 'C5', 'E5'];
             launchNotes.forEach((n, idx) => {
                 this.bellSynth.triggerAttackRelease(n, '32n', now + idx * 0.035, 0.7);
@@ -218,6 +259,12 @@ class SoundEngine {
     playTick(speedRatio = 1) {
         if (!state.soundEnabled || !this.initialized) return;
         try {
+            const now = Tone.now();
+            // Guarantee strictly monotonic Tone.js start times during rapid high-speed ticks
+            if (now <= this.lastTickTime + 0.018) return;
+            const t = Math.max(now, this.lastTickTime + 0.018);
+            this.lastTickTime = t;
+
             const theme = state.soundTheme || 'arcade';
             const scale = SCALE_NOTES[theme] || SCALE_NOTES.arcade;
             const noteIdx = (speedRatio > 0.22)
@@ -226,23 +273,23 @@ class SoundEngine {
             const note = scale[noteIdx];
 
             if (theme === 'arcade') {
-                this.bellSynth.triggerAttackRelease(note, '32n', undefined, 0.75);
-                this.woodSynth.triggerAttackRelease(speedRatio > 0.3 ? 'G3' : 'D3', '32n');
+                this.bellSynth.triggerAttackRelease(note, '32n', t, 0.75);
+                this.woodSynth.triggerAttackRelease(speedRatio > 0.3 ? 'G3' : 'D3', '32n', t);
             } else if (theme === 'casino') {
                 const clickPitch = speedRatio > 0.5 ? 'A4' : (speedRatio > 0.2 ? 'F4' : 'C4');
-                this.woodSynth.triggerAttackRelease(clickPitch, '32n');
+                this.woodSynth.triggerAttackRelease(clickPitch, '32n', t);
                 if (speedRatio < 0.35 || this.tickStep % 2 === 0) {
-                    this.bellSynth.triggerAttackRelease(note, '64n', undefined, 0.45);
+                    this.bellSynth.triggerAttackRelease(note, '64n', t, 0.45);
                 }
             } else if (theme === 'marimba') {
-                this.bellSynth.triggerAttackRelease(note, '16n', undefined, 0.9);
+                this.bellSynth.triggerAttackRelease(note, '16n', t, 0.9);
             } else if (theme === 'cyber') {
-                this.cyberSynth.triggerAttackRelease(note, '32n');
-                this.woodSynth.triggerAttackRelease('C3', '32n');
+                this.cyberSynth.triggerAttackRelease(note, '32n', t);
+                this.woodSynth.triggerAttackRelease('C3', '32n', t);
             } else if (theme === 'retro') {
-                this.retroSynth.triggerAttackRelease(note, '32n');
+                this.retroSynth.triggerAttackRelease(note, '32n', t);
             } else if (theme === 'crystal') {
-                this.bellSynth.triggerAttackRelease(note, '16n', undefined, 0.85);
+                this.bellSynth.triggerAttackRelease(note, '16n', t, 0.85);
             }
         } catch (e) {
             // Ignore rapid trigger collisions
@@ -252,7 +299,7 @@ class SoundEngine {
     playSuspenseHeartbeat() {
         if (!state.soundEnabled || !this.initialized) return;
         try {
-            const now = Tone.now();
+            const now = Tone.now() + 0.005;
             this.subSynth.triggerAttackRelease('G1', '16n', now);
             this.subSynth.triggerAttackRelease('C2', '8n', now + 0.14);
             this.bellSynth.triggerAttackRelease(['G5', 'C6'], '16n', now + 0.02, 0.8);
@@ -262,7 +309,7 @@ class SoundEngine {
     playWinFanfare() {
         if (!state.soundEnabled || !this.initialized || !this.winSynth) return;
         try {
-            const now = Tone.now();
+            const now = Tone.now() + 0.005;
             const theme = state.soundTheme || 'arcade';
 
             if (theme === 'cyber') {
@@ -272,7 +319,6 @@ class SoundEngine {
                 this.winSynth.triggerAttackRelease(['A3', 'E4', 'A4', 'C#5', 'E5', 'A5'], '2n', now + 0.40);
                 this.bellSynth.triggerAttackRelease(['E6', 'A6'], '4n', now + 0.42);
             } else if (theme === 'retro') {
-                // 8-Bit Arcade Level Clear Arpeggio
                 ['C5', 'E5', 'G5', 'C6', 'G5', 'C6', 'E6', 'G6'].forEach((n, idx) => {
                     this.retroSynth.triggerAttackRelease(n, '16n', now + idx * 0.065);
                 });
@@ -296,7 +342,7 @@ class SoundEngine {
     playBoingSound() {
         if (!state.soundEnabled || !this.initialized || !this.woodSynth) return;
         try {
-            const now = Tone.now();
+            const now = Tone.now() + 0.005;
             this.woodSynth.triggerAttackRelease('C2', '8n', now);
             if (this.bellSynth) {
                 this.bellSynth.triggerAttackRelease(['G5', 'E5', 'C6'], '16n', now + 0.05, 0.85);
@@ -307,7 +353,7 @@ class SoundEngine {
     playAlarmSiren() {
         if (!state.soundEnabled || !this.initialized || !this.cyberSynth) return;
         try {
-            const now = Tone.now();
+            const now = Tone.now() + 0.005;
             this.cyberSynth.triggerAttackRelease('F5', '32n', now);
             this.cyberSynth.triggerAttackRelease('C6', '32n', now + 0.08);
         } catch (e) {}
@@ -315,4 +361,3 @@ class SoundEngine {
 }
 
 export const soundEngine = new SoundEngine();
-

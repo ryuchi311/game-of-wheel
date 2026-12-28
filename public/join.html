@@ -2,9 +2,13 @@
 <html lang="en" class="dark">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Join Live Wheel — Game of Wheel</title>
+    <meta name="theme-color" content="#131122">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="icon" type="image/png" href="/images/favicon.png">
+    <link rel="apple-touch-icon" href="/images/logo-icon.png">
     <!-- Tailwind CSS -->
     <script>
         (function () {
@@ -23,11 +27,10 @@
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
     <!-- Font Awesome -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <!-- Local Bundled Libraries (Confetti, PeerJS WebRTC) -->
-    <script src="/vendor/confetti.min.js"></script>
-    <script src="/vendor/peerjs.min.js"></script>
+    <!-- Deferred Confetti; PeerJS lazy-loaded only as static-host fallback -->
+    <script defer src="/vendor/confetti.min.js"></script>
     <!-- Custom Styles -->
-    <link rel="stylesheet" href="/css/styles.css">
+    <link rel="stylesheet" href="/css/styles.css?v=6">
     <script>
         tailwind.config = {
             darkMode: 'class',
@@ -43,7 +46,7 @@
         }
     </script>
 </head>
-<body class="antialiased min-h-screen flex flex-col justify-between relative p-4 sm:p-6 select-none">
+<body class="antialiased min-h-[100dvh] flex flex-col justify-between relative px-4 pt-3 pb-4 sm:p-6 safe-top-header safe-bottom-nav">
 
     <!-- Ambient Stage Backdrop -->
     <div class="bg-canvas" aria-hidden="true">
@@ -55,43 +58,48 @@
     </div>
 
     <!-- Top Brand Header -->
-    <header class="w-full max-w-md mx-auto flex items-center justify-between py-2">
-        <div class="flex items-center gap-2.5">
-            <img src="/images/logo-icon.png" alt="Game of Wheel" class="w-8 h-8 rounded-lg border border-white/20 shadow">
-            <div>
-                <h1 class="font-display text-sm font-extrabold text-white leading-none">Game of Wheel</h1>
-                <p class="text-[10px] text-slate-400 font-mono mt-0.5">LIVE PARTICIPANT PORTAL</p>
+    <header class="w-full max-w-md mx-auto flex items-center justify-between gap-2 py-1.5">
+        <div class="flex items-center gap-2.5 min-w-0">
+            <img src="/images/favicon.png" alt="Game of Wheel" width="32" height="32" class="w-8 h-8 rounded-lg border border-white/20 shadow shrink-0">
+            <div class="min-w-0">
+                <h1 class="font-display text-sm font-extrabold text-white leading-none truncate">Game of Wheel</h1>
+                <p class="text-[10px] text-slate-400 font-mono mt-0.5 truncate">LIVE PARTICIPANT PORTAL</p>
             </div>
         </div>
-        <div id="roomBadgePill" class="hidden items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/10 border border-white/20 text-xs font-mono text-white">
-            <span class="w-2 h-2 rounded-full bg-[#22C55E] animate-pulse"></span>
+        <button id="roomBadgePill" type="button" title="Tap to edit room code" class="hidden items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-white/10 border border-white/20 text-xs font-mono text-white shrink-0 active:scale-95 transition">
+            <span id="headerRoomDot" class="w-2 h-2 rounded-full bg-[#22C55E] animate-pulse"></span>
             <span id="headerRoomCode">------</span>
-        </div>
+            <i id="headerRoomEditIcon" class="fa-solid fa-pen text-[9px] text-slate-400 ml-0.5"></i>
+        </button>
     </header>
 
     <!-- Main Mobile Card -->
-    <main class="w-full max-w-md mx-auto my-auto py-4">
+    <main class="w-full max-w-md mx-auto my-auto py-3">
         <div class="game-clipboard-card">
-            <div class="game-clipboard-inner p-6 sm:p-7 flex flex-col gap-5">
+            <div class="game-clipboard-inner p-5 sm:p-7 flex flex-col gap-4 sm:gap-5">
 
                 <!-- Step 1: Enter Room Code (if not in URL) & Name Form -->
                 <div id="joinFormSection" class="flex flex-col gap-4">
                     <div class="text-center">
-                        <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-[#FF7602] to-[#FF69A4] mx-auto mb-3 flex items-center justify-center shadow-lg border-2 border-white/40">
-                            <i class="fa-solid fa-ticket text-2xl text-white"></i>
+                        <div class="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-gradient-to-br from-[#FF7602] to-[#FF69A4] mx-auto mb-2.5 flex items-center justify-center shadow-lg border-2 border-white/40">
+                            <i class="fa-solid fa-ticket text-xl sm:text-2xl text-white"></i>
                         </div>
                         <h2 class="font-display text-xl font-extrabold text-white">Join the Live Wheel!</h2>
                         <p class="text-xs text-slate-300 mt-1">Enter your name below. Anti-Multi-Tab &amp; duplicate name protection is active.</p>
                     </div>
 
                     <form id="participantJoinForm" class="flex flex-col gap-3.5">
-                        <!-- Room Code Input (auto-filled when scanned via QR) -->
+                        <!-- Room Code Input (auto-filled when scanned via QR; shown if missing or invalid) -->
                         <div id="roomCodeInputWrapper" class="flex flex-col gap-1">
                             <label for="roomCodeInput" class="text-[11px] font-mono uppercase tracking-wider text-slate-300 font-semibold">Room Code</label>
                             <input
                                 id="roomCodeInput"
                                 type="text"
                                 maxlength="8"
+                                autocomplete="off"
+                                autocapitalize="characters"
+                                spellcheck="false"
+                                enterkeyhint="next"
                                 placeholder="e.g. AB12CD"
                                 required
                                 class="w-full bg-[#1C1933] border border-white/25 focus:border-[#FF9419] rounded-xl px-4 py-3 text-center font-mono text-lg font-bold tracking-widest uppercase text-[#FF9419] placeholder-slate-500 focus:outline-none transition"
@@ -108,12 +116,13 @@
                                 placeholder="Enter your name or nickname..."
                                 required
                                 autocomplete="name"
+                                enterkeyhint="go"
                                 class="w-full bg-[#1C1933] border border-white/25 focus:border-[#2B99F2] rounded-xl px-4 py-3.5 text-base font-bold text-white placeholder-slate-400 focus:outline-none transition"
                             >
                         </div>
 
-                        <!-- Optional Contact Info for Reward Delivery -->
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                        <!-- Optional Contact Info for Reward Delivery (16px font on mobile to prevent iOS zoom) -->
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-0.5">
                             <div class="flex flex-col gap-1">
                                 <label for="participantEmailInput" class="text-[10px] font-mono uppercase tracking-wider text-slate-400 font-semibold">
                                     Email <span class="text-slate-500 lowercase">(optional)</span>
@@ -124,7 +133,8 @@
                                     maxlength="80"
                                     placeholder="you@email.com"
                                     autocomplete="email"
-                                    class="w-full bg-[#1C1933] border border-white/20 focus:border-[#2B99F2] rounded-xl px-3.5 py-2.5 text-xs font-medium text-white placeholder-slate-500 focus:outline-none transition"
+                                    inputmode="email"
+                                    class="w-full bg-[#1C1933] border border-white/20 focus:border-[#2B99F2] rounded-xl px-3.5 py-2.5 text-base sm:text-xs font-medium text-white placeholder-slate-500 focus:outline-none transition"
                                 >
                             </div>
                             <div class="flex flex-col gap-1">
@@ -137,19 +147,20 @@
                                     maxlength="24"
                                     placeholder="+63 / 09xx..."
                                     autocomplete="tel"
-                                    class="w-full bg-[#1C1933] border border-white/20 focus:border-[#2B99F2] rounded-xl px-3.5 py-2.5 text-xs font-medium text-white placeholder-slate-500 focus:outline-none transition"
+                                    inputmode="tel"
+                                    class="w-full bg-[#1C1933] border border-white/20 focus:border-[#2B99F2] rounded-xl px-3.5 py-2.5 text-base sm:text-xs font-medium text-white placeholder-slate-500 focus:outline-none transition"
                                 >
                             </div>
                         </div>
-                        <p class="text-[10px] text-slate-400 -mt-1">Add email or number if you want to be contacted to claim your reward.</p>
+                        <p class="text-[11px] text-slate-400 -mt-1">Add email or number if you want to be contacted to claim your reward.</p>
 
                         <!-- Error Notice -->
-                        <div id="joinErrorAlert" class="hidden px-3.5 py-2.5 rounded-xl bg-[#F43F5E]/20 border border-[#F43F5E]/50 text-rose-100 text-xs flex items-center gap-2">
-                            <i class="fa-solid fa-shield-halved text-[#F43F5E]"></i>
+                        <div id="joinErrorAlert" role="alert" class="hidden px-3.5 py-2.5 rounded-xl bg-[#F43F5E]/20 border border-[#F43F5E]/50 text-rose-100 text-xs flex items-center gap-2">
+                            <i class="fa-solid fa-shield-halved text-[#F43F5E] shrink-0"></i>
                             <span id="joinErrorText">Could not join room.</span>
                         </div>
 
-                        <button id="joinSubmitBtn" type="submit" class="spin-btn-3d w-full py-3.5 px-6 text-base font-extrabold tracking-wide flex items-center justify-center gap-2 mt-1">
+                        <button id="joinSubmitBtn" type="submit" class="spin-btn-3d w-full py-3.5 px-6 text-base font-extrabold tracking-wide flex items-center justify-center gap-2 mt-1 min-h-[52px]">
                             <i class="fa-solid fa-paper-plane"></i>
                             <span id="joinSubmitText">Lock In My Name</span>
                         </button>
@@ -162,7 +173,7 @@
                         <i id="playerStatusIconGlyph" class="fa-solid fa-lock text-2xl text-white"></i>
                     </div>
 
-                    <div>
+                    <div class="w-full">
                         <span id="playerStatusBadge" class="px-3 py-0.5 rounded-full bg-[#22C55E]/20 border border-[#22C55E]/40 text-[#4ADE80] text-[11px] font-mono font-bold uppercase tracking-wider inline-flex items-center gap-1.5">
                             <i class="fa-solid fa-shield-check text-[10px]"></i> Verified Single Entry
                         </span>
@@ -175,16 +186,17 @@
                     <!-- Live Game Telemetry Box -->
                     <div id="liveGameStatusBox" class="w-full p-4 rounded-2xl bg-[#18152C] border border-white/15 flex flex-col items-center gap-2 transition-all">
                         <div class="flex items-center gap-2 text-xs font-semibold text-slate-200">
-                            <span id="livePulseDot" class="w-2.5 h-2.5 rounded-full bg-[#22C55E] animate-ping"></span>
+                            <span id="livePulseDot" class="w-2.5 h-2.5 rounded-full bg-[#22C55E] animate-ping shrink-0"></span>
                             <span id="liveStatusTitle">Waiting for host to spin...</span>
                         </div>
                         <p id="liveParticipantCount" class="text-[11px] font-mono text-slate-400">1 participant in room</p>
+                        <p id="connectionStatusHint" class="hidden text-[10px] font-mono text-amber-300">Reconnecting to host...</p>
                     </div>
 
                     <!-- Live Winner Announcement Banner (Appears when wheel lands) -->
                     <div id="liveWinnerCard" class="hidden w-full p-5 rounded-2xl border-2 border-white shadow-2xl flex-col items-center gap-2 relative overflow-hidden winner-banner-shimmer" style="background: linear-gradient(135deg, #FF7602 0%, #FF69A4 100%);">
                         <div class="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-black/25 border border-white/30">
-                            <i class="fa-solid fa-trophy text-[#FFD43B] text-xs"></i>
+                            <i id="liveWinnerIcon" class="fa-solid fa-trophy text-[#FFD43B] text-xs"></i>
                             <span id="liveWinnerLabel" class="text-[11px] font-mono font-extrabold uppercase tracking-widest text-white">
                                 Spin Winner
                             </span>
@@ -213,7 +225,9 @@
         const initialRoom = (params.get('room') || '').toUpperCase().trim();
 
         const roomBadgePill = document.getElementById('roomBadgePill');
+        const headerRoomDot = document.getElementById('headerRoomDot');
         const headerRoomCode = document.getElementById('headerRoomCode');
+        const headerRoomEditIcon = document.getElementById('headerRoomEditIcon');
         const joinFormSection = document.getElementById('joinFormSection');
         const joinedLobbySection = document.getElementById('joinedLobbySection');
         const participantJoinForm = document.getElementById('participantJoinForm');
@@ -235,12 +249,15 @@
         const livePulseDot = document.getElementById('livePulseDot');
         const liveStatusTitle = document.getElementById('liveStatusTitle');
         const liveParticipantCount = document.getElementById('liveParticipantCount');
+        const connectionStatusHint = document.getElementById('connectionStatusHint');
         const liveWinnerCard = document.getElementById('liveWinnerCard');
+        const liveWinnerIcon = document.getElementById('liveWinnerIcon');
         const liveWinnerLabel = document.getElementById('liveWinnerLabel');
         const liveWinnerName = document.getElementById('liveWinnerName');
         const liveWinnerSubtext = document.getElementById('liveWinnerSubtext');
 
         let currentRoomCode = initialRoom;
+        let isLockedInLobby = false;
         let myName = localStorage.getItem('gow_participant_name') || '';
         let myClientId = localStorage.getItem('gow_participant_cid');
         if (!myClientId) {
@@ -248,7 +265,6 @@
             localStorage.setItem('gow_participant_cid', myClientId);
         }
 
-        // Hardware/Screen Fingerprint to detect multi-tab / incognito on same device
         const deviceFp = [
             window.screen.width,
             window.screen.height,
@@ -257,15 +273,40 @@
             Intl.DateTimeFormat().resolvedOptions().timeZone || ''
         ].join('x');
 
-        // Cross-tab BroadcastChannel synchronization
         const tabSyncChannel = (typeof BroadcastChannel !== 'undefined')
             ? new BroadcastChannel('gow_anti_cheat_sync')
             : null;
 
         let peerClient = null;
         let hostConn = null;
-        let eventSource = null;
+        let peerScriptPromise = null;
         let lastCelebratedWinnerId = null;
+        let consecutivePollFailures = 0;
+
+        function ensurePeerJsLoaded() {
+            if (typeof window.Peer === 'function') return Promise.resolve(window.Peer);
+            if (peerScriptPromise) return peerScriptPromise;
+            peerScriptPromise = new Promise((resolve, reject) => {
+                const s = document.createElement('script');
+                s.src = '/vendor/peerjs.min.js';
+                s.async = true;
+                s.onload = () => resolve(window.Peer);
+                s.onerror = (err) => {
+                    peerScriptPromise = null;
+                    reject(err);
+                };
+                document.head.appendChild(s);
+            });
+            return peerScriptPromise;
+        }
+
+        function triggerHaptic(pattern) {
+            try {
+                if (navigator && typeof navigator.vibrate === 'function') {
+                    navigator.vibrate(pattern);
+                }
+            } catch (e) {}
+        }
 
         if (initialRoom) {
             roomCodeInput.value = initialRoom;
@@ -279,9 +320,20 @@
             participantNameInput.value = myName;
         }
 
-        function showError(msg) {
+        // Allow tapping the header room badge before joining to edit the Room Code
+        roomBadgePill.addEventListener('click', () => {
+            if (isLockedInLobby) return;
+            roomCodeInputWrapper.classList.remove('hidden');
+            roomCodeInput.focus();
+            roomCodeInput.select();
+        });
+
+        function showError(msg, revealRoomCode = false) {
             joinErrorText.textContent = msg;
             joinErrorAlert.classList.remove('hidden');
+            if (revealRoomCode) {
+                roomCodeInputWrapper.classList.remove('hidden');
+            }
         }
 
         function hideError() {
@@ -301,25 +353,27 @@
             stopMobileFireworks();
             if (typeof confetti !== 'function') return;
 
+            const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
             confetti({
-                particleCount: isMe ? 100 : 45,
+                particleCount: reduced ? 25 : (isMe ? 70 : 35),
                 spread: 85,
                 origin: { y: 0.6 }
             });
 
-            if (isMe) {
-                // Continuous celebratory fireworks on the winner's phone!
+            if (isMe && !reduced) {
                 winnerFireworksInterval = setInterval(() => {
+                    if (document.hidden) return;
                     confetti({
-                        particleCount: 45,
+                        particleCount: 32,
                         spread: 360,
-                        startVelocity: 28,
+                        startVelocity: 26,
                         origin: {
                             x: 0.2 + Math.random() * 0.6,
                             y: 0.2 + Math.random() * 0.3
                         }
                     });
-                }, 1100);
+                }, 1250);
             }
         }
 
@@ -331,15 +385,64 @@
                 .replace(/[^a-z0-9]/g, '');
         }
 
+        function resetDefaultLockedBadge() {
+            if (playerStatusIcon) {
+                playerStatusIcon.className = 'w-16 h-16 rounded-2xl bg-gradient-to-br from-[#22C55E] to-[#159947] flex items-center justify-center shadow-lg border-2 border-white transition-all duration-300';
+            }
+            if (playerStatusIconGlyph) {
+                playerStatusIconGlyph.className = 'fa-solid fa-lock text-2xl text-white';
+            }
+            if (playerStatusBadge) {
+                playerStatusBadge.className = 'px-3 py-0.5 rounded-full bg-[#22C55E]/20 border border-[#22C55E]/40 text-[#4ADE80] text-[11px] font-mono font-bold uppercase tracking-wider inline-flex items-center gap-1.5';
+                playerStatusBadge.innerHTML = '<i class="fa-solid fa-shield-check text-[10px]"></i> Verified Single Entry';
+            }
+            if (joinedLockNotice) {
+                joinedLockNotice.textContent = "Your name is locked in on the host's wheel. Opening extra tabs will not add extra entries.";
+                joinedLockNotice.className = 'text-xs text-slate-300 mt-1';
+            }
+        }
+
+        function unlockToJoinForm(noticeMessage = '') {
+            stopMobileFireworks();
+            isLockedInLobby = false;
+            if (currentRoomCode) {
+                localStorage.removeItem(`gow_joined_room_${currentRoomCode}`);
+            }
+            joinedLobbySection.classList.add('hidden');
+            joinedLobbySection.classList.remove('flex');
+            joinFormSection.classList.remove('hidden');
+            if (headerRoomEditIcon) headerRoomEditIcon.classList.remove('hidden');
+            resetDefaultLockedBadge();
+            liveWinnerCard.classList.add('hidden');
+            liveWinnerCard.classList.remove('flex');
+            if (noticeMessage) {
+                showError(noticeMessage, false);
+            }
+        }
+
         function handleRoomUpdate(room) {
             if (!room) return;
-            const count = Array.isArray(room.participants) ? room.participants.length : 0;
+            const participants = Array.isArray(room.participants) ? room.participants : [];
+            const count = participants.length;
             liveParticipantCount.textContent = `${count} ${count === 1 ? 'participant' : 'participants'} joined`;
+
+            // If we were locked in but the host cleared/reset the room or removed our name, allow clean re-join
+            if (isLockedInLobby && myName && room.myParticipant === null) {
+                const myNorm = normalizeCompare(myName);
+                const stillListed = participants.some(
+                    (p) => normalizeCompare(p.name) === myNorm
+                );
+                if (!stillListed && room.status === 'waiting') {
+                    unlockToJoinForm('The host reset the lobby or removed your entry. You can join again if the room is open.');
+                    return;
+                }
+            }
 
             if (room.status === 'spinning') {
                 stopMobileFireworks();
-                livePulseDot.className = 'w-2.5 h-2.5 rounded-full bg-[#FF9419] animate-ping';
-                liveStatusTitle.textContent = '🎡 The wheel is spinning right now!';
+                resetDefaultLockedBadge();
+                livePulseDot.className = 'w-2.5 h-2.5 rounded-full bg-[#FF9419] animate-ping shrink-0';
+                liveStatusTitle.textContent = 'The wheel is spinning right now!';
                 liveWinnerCard.classList.add('hidden');
                 liveWinnerCard.classList.remove('flex');
 
@@ -351,78 +454,124 @@
                 }
             } else if (room.status === 'winner' && room.lastWinner) {
                 const winnerText = room.lastWinner.text || '';
+                const mode = room.lastWinner.mode || 'normal'; // 'normal' | 'eliminated' | 'survivor'
                 const isMe = (
                     winnerText.trim().toLowerCase() === myName.trim().toLowerCase() ||
                     (normalizeCompare(winnerText) && normalizeCompare(winnerText) === normalizeCompare(myName))
                 );
 
-                livePulseDot.className = 'w-2.5 h-2.5 rounded-full bg-[#FFD43B]';
+                if (mode === 'eliminated') {
+                    stopMobileFireworks();
+                    livePulseDot.className = 'w-2.5 h-2.5 rounded-full bg-[#F43F5E] shrink-0';
+                    if (isMe) {
+                        liveStatusTitle.textContent = 'You were eliminated this round!';
+                        if (playerStatusIcon) {
+                            playerStatusIcon.className = 'w-16 h-16 rounded-2xl bg-gradient-to-br from-[#F43F5E] to-[#9F1239] flex items-center justify-center shadow-lg border-2 border-white transition-all duration-300';
+                        }
+                        if (playerStatusIconGlyph) {
+                            playerStatusIconGlyph.className = 'fa-solid fa-skull text-2xl text-white';
+                        }
+                        if (playerStatusBadge) {
+                            playerStatusBadge.className = 'px-3.5 py-1 rounded-full bg-[#F43F5E]/20 border border-[#F43F5E] text-[#FB7185] text-xs font-mono font-extrabold uppercase tracking-wider inline-flex items-center gap-1.5';
+                            playerStatusBadge.innerHTML = '<i class="fa-solid fa-skull text-xs"></i> Eliminated';
+                        }
+                        if (joinedLockNotice) {
+                            joinedLockNotice.textContent = 'Better luck next game! Watch the remaining players battle it out.';
+                            joinedLockNotice.className = 'text-xs font-semibold text-rose-200 mt-1';
+                        }
+                    } else {
+                        resetDefaultLockedBadge();
+                        liveStatusTitle.textContent = `Eliminated: ${winnerText} — you're still in!`;
+                    }
+
+                    liveWinnerCard.classList.remove('hidden');
+                    liveWinnerCard.classList.add('flex');
+                    liveWinnerCard.style.background = 'linear-gradient(135deg, #E11D48 0%, #9F1239 100%)';
+                    if (liveWinnerIcon) liveWinnerIcon.className = 'fa-solid fa-skull text-white text-xs';
+                    liveWinnerLabel.textContent = isMe ? 'YOU WERE ELIMINATED' : 'ELIMINATED THIS ROUND';
+                    liveWinnerName.textContent = winnerText;
+                    if (liveWinnerSubtext) {
+                        const rem = room.lastWinner.remainingCount;
+                        liveWinnerSubtext.textContent = rem
+                            ? `Spin #${room.lastWinner.spinNumber || 1} · ${rem} players remaining`
+                            : `Spin #${room.lastWinner.spinNumber || 1} · Last Man Standing`;
+                    }
+                    return;
+                }
+
+                // Normal winner OR Last Man Standing Champion ('survivor')
+                const isSurvivor = mode === 'survivor';
+                livePulseDot.className = 'w-2.5 h-2.5 rounded-full bg-[#FFD43B] shrink-0';
                 liveStatusTitle.textContent = isMe
-                    ? '🎉 CONGRATULATIONS! YOU WON ON GAME OF WHEEL!'
-                    : `🏆 Round Winner: ${winnerText}`;
+                    ? (isSurvivor ? 'LAST MAN STANDING! YOU WON!' : 'CONGRATULATIONS! YOU WON!')
+                    : (isSurvivor ? `Last Man Standing: ${winnerText}` : `Round Winner: ${winnerText}`);
 
                 if (isMe) {
                     if (playerStatusIcon) {
-                        playerStatusIcon.className = 'w-20 h-20 rounded-2xl bg-gradient-to-br from-[#FFD43B] to-[#FF9200] flex items-center justify-center shadow-[0_0_35px_rgba(255,212,59,0.65)] border-2 border-white transition-all duration-300 animate-bounce';
+                        playerStatusIcon.className = 'w-20 h-20 rounded-2xl bg-gradient-to-br from-[#FFD43B] to-[#FF9200] flex items-center justify-center shadow-[0_0_30px_rgba(255,212,59,0.55)] border-2 border-white transition-all duration-300 animate-bounce';
                     }
                     if (playerStatusIconGlyph) {
-                        playerStatusIconGlyph.className = 'fa-solid fa-trophy text-3xl text-white';
+                        playerStatusIconGlyph.className = isSurvivor
+                            ? 'fa-solid fa-crown text-3xl text-white'
+                            : 'fa-solid fa-trophy text-3xl text-white';
                     }
                     if (playerStatusBadge) {
                         playerStatusBadge.className = 'px-3.5 py-1 rounded-full bg-[#FFD43B]/25 border border-[#FFD43B] text-[#FFD43B] text-xs font-mono font-extrabold uppercase tracking-wider inline-flex items-center gap-1.5 shadow';
-                        playerStatusBadge.innerHTML = '<i class="fa-solid fa-crown text-xs"></i> WINNER — GAME OF WHEEL!';
+                        playerStatusBadge.innerHTML = isSurvivor
+                            ? '<i class="fa-solid fa-crown text-xs"></i> LAST MAN STANDING CHAMPION!'
+                            : '<i class="fa-solid fa-crown text-xs"></i> WINNER — GAME OF WHEEL!';
                     }
                     if (joinedLockNotice) {
                         joinedLockNotice.textContent = 'Show this screen to the host to claim your prize!';
                         joinedLockNotice.className = 'text-xs font-bold text-[#FFD43B] mt-1';
                     }
                 } else {
-                    if (playerStatusIcon) {
-                        playerStatusIcon.className = 'w-16 h-16 rounded-2xl bg-gradient-to-br from-[#22C55E] to-[#159947] flex items-center justify-center shadow-lg border-2 border-white transition-all duration-300';
-                    }
-                    if (playerStatusIconGlyph) {
-                        playerStatusIconGlyph.className = 'fa-solid fa-lock text-2xl text-white';
-                    }
+                    resetDefaultLockedBadge();
                 }
 
                 liveWinnerCard.classList.remove('hidden');
                 liveWinnerCard.classList.add('flex');
+                if (liveWinnerIcon) {
+                    liveWinnerIcon.className = isSurvivor
+                        ? 'fa-solid fa-crown text-[#FFD43B] text-xs'
+                        : 'fa-solid fa-trophy text-[#FFD43B] text-xs';
+                }
+
                 if (isMe) {
                     liveWinnerCard.style.background = 'linear-gradient(135deg, #F59E0B 0%, #EA580C 50%, #E11D48 100%)';
-                    liveWinnerLabel.textContent = '🎉 YOU WON THE SPIN!';
+                    liveWinnerLabel.textContent = isSurvivor ? 'LAST MAN STANDING!' : 'YOU WON THE SPIN!';
                     liveWinnerName.textContent = `${myName} — WINNER!`;
                     if (liveWinnerSubtext) {
                         liveWinnerSubtext.textContent = `Spin #${room.lastWinner.spinNumber || 1} · Official Winner on Game of Wheel`;
                     }
                 } else {
                     liveWinnerCard.style.background = 'linear-gradient(135deg, #2B99F2 0%, #7E22CE 100%)';
-                    liveWinnerLabel.textContent = '🏆 Selected Winner';
+                    liveWinnerLabel.textContent = isSurvivor ? 'Last Man Standing' : 'Selected Winner';
                     liveWinnerName.textContent = winnerText;
                     if (liveWinnerSubtext) {
                         liveWinnerSubtext.textContent = `Spin #${room.lastWinner.spinNumber || 1} · Next spin coming up!`;
                     }
                 }
 
-                const winKey = `${room.lastWinner.spinNumber || ''}_${winnerText}`;
+                const winKey = `${room.lastWinner.spinNumber || ''}_${mode}_${winnerText}`;
                 if (winKey !== lastCelebratedWinnerId) {
                     lastCelebratedWinnerId = winKey;
+                    if (isMe) triggerHaptic([50, 60, 100]);
                     startMobileWinnerFireworks(isMe);
                 }
             } else {
                 stopMobileFireworks();
-                livePulseDot.className = 'w-2.5 h-2.5 rounded-full bg-[#22C55E] animate-ping';
+                resetDefaultLockedBadge();
+                liveWinnerCard.classList.add('hidden');
+                liveWinnerCard.classList.remove('flex');
+                livePulseDot.className = 'w-2.5 h-2.5 rounded-full bg-[#22C55E] animate-ping shrink-0';
                 liveStatusTitle.textContent = 'Waiting for host to spin...';
-                if (playerStatusIcon) {
-                    playerStatusIcon.className = 'w-16 h-16 rounded-2xl bg-gradient-to-br from-[#22C55E] to-[#159947] flex items-center justify-center shadow-lg border-2 border-white transition-all duration-300';
-                }
-                if (playerStatusIconGlyph) {
-                    playerStatusIconGlyph.className = 'fa-solid fa-lock text-2xl text-white';
-                }
             }
         }
 
         function switchToLockedLobby(code, registeredName, roomState = null) {
             currentRoomCode = code;
+            isLockedInLobby = true;
             myName = registeredName;
             localStorage.setItem('gow_participant_name', myName);
             localStorage.setItem(`gow_joined_room_${code}`, myName);
@@ -430,6 +579,7 @@
             roomBadgePill.classList.remove('hidden');
             roomBadgePill.classList.add('inline-flex');
             headerRoomCode.textContent = `ROOM ${code}`;
+            if (headerRoomEditIcon) headerRoomEditIcon.classList.add('hidden');
 
             joinedPlayerName.textContent = myName;
             joinFormSection.classList.add('hidden');
@@ -441,7 +591,7 @@
             }
         }
 
-        // Listen for other tabs joining the same room and lock this tab immediately
+        // Cross-tab Anti-Multi-Tab lock sync
         if (tabSyncChannel) {
             tabSyncChannel.onmessage = (event) => {
                 const msg = event.data;
@@ -458,10 +608,8 @@
             }
         });
 
-        /**
-         * Connect to Host via PeerJS WebRTC (works on wheel.chiprojects.com & anywhere online)
-         */
-        function getOrConnectPeerHost(code) {
+        async function getOrConnectPeerHost(code) {
+            await ensurePeerJsLoaded();
             return new Promise((resolve, reject) => {
                 if (hostConn && hostConn.open && currentRoomCode === code) {
                     return resolve(hostConn);
@@ -514,33 +662,68 @@
 
         let roomPollInterval = null;
 
+        async function pollRoomOnce(code) {
+            try {
+                const res = await fetch(`/api/rooms/${encodeURIComponent(code)}?cid=${encodeURIComponent(myClientId)}`);
+                if (res.ok) {
+                    consecutivePollFailures = 0;
+                    if (connectionStatusHint) connectionStatusHint.classList.add('hidden');
+                    if (headerRoomDot) headerRoomDot.className = 'w-2 h-2 rounded-full bg-[#22C55E] animate-pulse';
+                    const data = await res.json();
+                    handleRoomUpdate(data);
+                } else if (res.status === 404 && isLockedInLobby) {
+                    stopRoomPolling();
+                    unlockToJoinForm('This room ended or expired. Ask the host for a new Room Code.');
+                    roomCodeInputWrapper.classList.remove('hidden');
+                }
+            } catch (e) {
+                consecutivePollFailures++;
+                if (consecutivePollFailures >= 2) {
+                    if (connectionStatusHint) connectionStatusHint.classList.remove('hidden');
+                    if (headerRoomDot) headerRoomDot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
+                }
+            }
+        }
+
+        function stopRoomPolling() {
+            if (roomPollInterval) {
+                clearInterval(roomPollInterval);
+                roomPollInterval = null;
+            }
+        }
+
         function startRoomPolling(code) {
-            if (roomPollInterval) clearInterval(roomPollInterval);
-            roomPollInterval = setInterval(async () => {
-                try {
-                    const res = await fetch(`/api/rooms/${encodeURIComponent(code)}?cid=${encodeURIComponent(myClientId)}`);
-                    if (res.ok) {
-                        const data = await res.json();
-                        handleRoomUpdate(data);
-                    }
-                } catch (e) {}
+            stopRoomPolling();
+            roomPollInterval = setInterval(() => {
+                if (document.hidden) return;
+                pollRoomOnce(code);
             }, 1800);
         }
 
-        // Check on page load if this browser tab already joined this room
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden && currentRoomCode && roomPollInterval) {
+                pollRoomOnce(currentRoomCode);
+            }
+        });
+        window.addEventListener('online', () => {
+            if (currentRoomCode && roomPollInterval) {
+                pollRoomOnce(currentRoomCode);
+            }
+        });
+
         async function checkAlreadyJoinedOnLoad() {
             if (!initialRoom) return;
 
-            // 1. Check localStorage lock for this specific room code
             const savedRoomName = localStorage.getItem(`gow_joined_room_${initialRoom}`);
             if (savedRoomName) {
                 switchToLockedLobby(initialRoom, savedRoomName);
             }
 
-            // 2. Check HTTP /api/rooms/:code first (works on Cloudflare Worker Durable Objects & local LAN server!)
+            // 1. Check HTTP /api/rooms/:code first
             try {
                 const res = await fetch(`/api/rooms/${encodeURIComponent(initialRoom)}?cid=${encodeURIComponent(myClientId)}`);
-                if (res.ok) {
+                const contentType = res.headers.get('content-type') || '';
+                if (res.ok && contentType.includes('application/json')) {
                     const data = await res.json();
                     handleRoomUpdate(data);
                     if (data.myParticipant && data.myParticipant.name) {
@@ -549,9 +732,20 @@
                     startRoomPolling(initialRoom);
                     return;
                 }
+                if (contentType.includes('application/json')) {
+                    // Real API responded (e.g. 404 Room not found) — do NOT waste bandwidth trying PeerJS
+                    const errData = await res.json().catch(() => ({}));
+                    if (savedRoomName) {
+                        unlockToJoinForm(errData.error || 'Room not found or expired. Enter a valid Room Code below.');
+                        roomCodeInputWrapper.classList.remove('hidden');
+                    } else if (errData.error) {
+                        showError(errData.error, true);
+                    }
+                    return;
+                }
             } catch (e) {}
 
-            // 3. Fallback P2P WebRTC check
+            // 2. Fallback P2P WebRTC check (only if HTTP API endpoint doesn't exist)
             try {
                 const conn = await getOrConnectPeerHost(initialRoom);
                 conn.send({
@@ -572,15 +766,15 @@
             const email = participantEmailInput ? participantEmailInput.value.trim().slice(0, 80) : '';
             const phone = participantPhoneInput ? participantPhoneInput.value.trim().slice(0, 24) : '';
             if (!code || !name) {
-                showError('Please enter both a Room Code and your name.');
+                showError('Please enter both a Room Code and your name.', !code);
                 return;
             }
 
-            // Check localStorage lock first
             const existingLocal = localStorage.getItem(`gow_joined_room_${code}`);
             if (existingLocal) {
                 switchToLockedLobby(code, existingLocal);
                 startRoomPolling(code);
+                pollRoomOnce(code);
                 return;
             }
 
@@ -588,19 +782,19 @@
             if (joinSubmitText) joinSubmitText.textContent = 'Joining Wheel...';
 
             try {
-                // 1. Primary: Join via HTTP API (/api/rooms/:code/join — works on Cloudflare Worker & local server across all 4G/5G/Wi-Fi networks!)
                 let apiHandled = false;
                 try {
                     const res = await fetch(`/api/rooms/${encodeURIComponent(code)}/join`, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ name, email, phone, clientId: myClientId })
+                        body: JSON.stringify({ name, email, phone, clientId: myClientId, deviceFp })
                     });
                     const contentType = res.headers.get('content-type') || '';
                     if (contentType.includes('application/json')) {
                         const data = await res.json();
                         if (res.ok && data.participant) {
                             const finalName = data.participant.name;
+                            triggerHaptic(25);
                             if (tabSyncChannel) {
                                 tabSyncChannel.postMessage({ type: 'LOCKED_JOIN', roomCode: code, name: finalName });
                             }
@@ -615,7 +809,10 @@
                             return;
                         } else if (data.error) {
                             apiHandled = true;
-                            throw new Error(data.error);
+                            const isMissingRoom = res.status === 404;
+                            const err = new Error(data.error);
+                            err.revealRoomCode = isMissingRoom;
+                            throw err;
                         }
                     }
                 } catch (apiErr) {
@@ -624,7 +821,7 @@
                     }
                 }
 
-                // 2. Fallback: Connect via Serverless P2P WebRTC (for pure static hosting)
+                // Fallback: Connect via Serverless P2P WebRTC (for pure static hosting)
                 const conn = await getOrConnectPeerHost(code);
 
                 await new Promise((resolve, reject) => {
@@ -638,6 +835,7 @@
                             clearTimeout(respTimeout);
                             conn.off('data', onData);
                             const finalName = msg.participant.name;
+                            triggerHaptic(25);
                             if (tabSyncChannel) {
                                 tabSyncChannel.postMessage({ type: 'LOCKED_JOIN', roomCode: code, name: finalName });
                             }
@@ -666,7 +864,10 @@
                     });
                 });
             } catch (err) {
-                showError(err.message || 'Could not connect to room — verify the Room Code and keep the host wheel open.');
+                showError(
+                    err.message || 'Could not connect to room — verify the Room Code and keep the host wheel open.',
+                    Boolean(err && err.revealRoomCode)
+                );
             } finally {
                 joinSubmitBtn.disabled = false;
                 if (joinSubmitText) joinSubmitText.textContent = 'Lock In My Name';

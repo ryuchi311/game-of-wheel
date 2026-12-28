@@ -75,23 +75,33 @@ export class WheelRoomDO {
         this.room = null;
     }
 
-    async loadRoom(code) {
+    async loadExistingRoom() {
         if (!this.room) {
             this.room = await this.state.storage.get('room');
         }
-        if (!this.room) {
-            this.room = {
-                code: code || 'GOW123',
-                hostToken: crypto.randomUUID(),
-                isOpen: true,
-                strictOnePerDevice: true,
-                participants: [],
-                status: 'waiting',
-                lastWinner: null,
-                createdAt: Date.now()
-            };
-            await this.state.storage.put('room', this.room);
+        return this.room || null;
+    }
+
+    async loadOrCreateRoom(code) {
+        const existing = await this.loadExistingRoom();
+        if (existing) {
+            if (code && existing.code !== code) {
+                existing.code = code;
+                await this.saveRoom();
+            }
+            return existing;
         }
+        this.room = {
+            code: code || 'GOW123',
+            hostToken: crypto.randomUUID(),
+            isOpen: true,
+            strictOnePerDevice: true,
+            participants: [],
+            status: 'waiting',
+            lastWinner: null,
+            createdAt: Date.now()
+        };
+        await this.state.storage.put('room', this.room);
         return this.room;
     }
 
@@ -126,14 +136,9 @@ export class WheelRoomDO {
         const code = (url.searchParams.get('code') || 'GOW123').toUpperCase();
         const action = url.searchParams.get('action') || '';
 
-        const room = await this.loadRoom(code);
-        if (room.code !== code) {
-            room.code = code;
-            await this.saveRoom();
-        }
-
         // 1. Initialize or Resume Room (Host)
         if (action === 'init' && request.method === 'POST') {
+            const room = await this.loadOrCreateRoom(code);
             let body = {};
             try { body = await request.json(); } catch (e) {}
             if (body.reset === true) {
@@ -148,6 +153,12 @@ export class WheelRoomDO {
                 ...this.getPublicState(room),
                 hostToken: room.hostToken
             });
+        }
+
+        // All non-init actions require an initialized room (prevents typos creating ghost rooms)
+        const room = await this.loadExistingRoom();
+        if (!room) {
+            return jsonResponse({ error: 'Room not found or expired. Verify the Room Code with the host.' }, 404);
         }
 
         // 2. Get Room State (Host & Participant polling)

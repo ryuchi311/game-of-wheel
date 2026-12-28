@@ -1,8 +1,8 @@
 /**
  * ============================================================================
- * WINNER CELEBRATION & CONTINUOUS FIREWORKS ENGINE
- * Launches an initial jackpot fanfare and continuously fires skyrocket bursts,
- * star showers, and side cannons until the winner modal is closed.
+ * WINNER CELEBRATION & MOBILE-OPTIMIZED FIREWORKS ENGINE
+ * Adapts particle density and cadence for smooth 60 FPS celebrations on phones,
+ * respects prefers-reduced-motion, and pauses cleanly when backgrounded.
  * ============================================================================
  */
 import { getActivePalette } from './state.js';
@@ -29,6 +29,11 @@ export function launchJackpotConfetti(winnerColor) {
 
     clearCelebrationTimeouts();
 
+    const prefersReducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const isMobile = window.innerWidth < 768;
+    const density = prefersReducedMotion ? 0.35 : (isMobile ? 0.55 : 1);
+    const scaleCount = (n) => Math.max(12, Math.round(n * density));
+
     const activeColors = getActivePalette();
     const colors = [
         winnerColor || activeColors[0],
@@ -39,35 +44,38 @@ export function launchJackpotConfetti(winnerColor) {
 
     // 1. Opening Dual Side Cannons
     confetti({
-        particleCount: 85,
+        particleCount: scaleCount(80),
         angle: 60,
         spread: 68,
-        startVelocity: 58,
+        startVelocity: isMobile ? 48 : 58,
         origin: { x: 0.04, y: 0.68 },
         colors,
         zIndex: 9999
     });
     confetti({
-        particleCount: 85,
+        particleCount: scaleCount(80),
         angle: 120,
         spread: 68,
-        startVelocity: 58,
+        startVelocity: isMobile ? 48 : 58,
         origin: { x: 0.96, y: 0.68 },
         colors,
         zIndex: 9999
     });
 
+    if (prefersReducedMotion) return;
+
     // 2. Center Golden Star Burst (260ms)
     celebrationTimeouts.push(setTimeout(() => {
+        if (document.hidden) return;
         confetti({
-            particleCount: 70,
+            particleCount: scaleCount(65),
             spread: 360,
-            ticks: 100,
+            ticks: 95,
             gravity: 0.55,
             decay: 0.92,
-            startVelocity: 38,
+            startVelocity: isMobile ? 30 : 38,
             shapes: ['star'],
-            scalar: 1.35,
+            scalar: isMobile ? 1.15 : 1.35,
             origin: { x: 0.5, y: 0.36 },
             colors,
             zIndex: 9999
@@ -76,20 +84,21 @@ export function launchJackpotConfetti(winnerColor) {
 
     // 3. Twin High Aerial Shells (650ms)
     celebrationTimeouts.push(setTimeout(() => {
+        if (document.hidden) return;
         confetti({
-            particleCount: 60,
+            particleCount: scaleCount(55),
             spread: 360,
-            startVelocity: 34,
-            ticks: 90,
+            startVelocity: isMobile ? 28 : 34,
+            ticks: 85,
             origin: { x: 0.22, y: 0.28 },
             colors,
             zIndex: 9999
         });
         confetti({
-            particleCount: 60,
+            particleCount: scaleCount(55),
             spread: 360,
-            startVelocity: 34,
-            ticks: 90,
+            startVelocity: isMobile ? 28 : 34,
+            ticks: 85,
             origin: { x: 0.78, y: 0.28 },
             colors,
             zIndex: 9999
@@ -98,7 +107,9 @@ export function launchJackpotConfetti(winnerColor) {
 
     // 4. Continuous Looping Fireworks Until Modal Closes
     let burstStep = 0;
+    const loopCadenceMs = isMobile ? 1150 : 840;
     celebrationInterval = setInterval(() => {
+        if (document.hidden) return;
         burstStep++;
         const currentPalette = getActivePalette();
         const loopColors = [
@@ -109,43 +120,41 @@ export function launchJackpotConfetti(winnerColor) {
         ];
 
         if (burstStep % 3 === 1) {
-            // Left & Right Skyrocket Shells
-            const leftX = 0.12 + Math.random() * 0.22;
-            const rightX = 0.66 + Math.random() * 0.22;
-            const highY = 0.18 + Math.random() * 0.24;
+            const leftX = 0.14 + Math.random() * 0.2;
+            const rightX = 0.66 + Math.random() * 0.2;
+            const highY = 0.18 + Math.random() * 0.22;
 
             confetti({
-                particleCount: 48,
+                particleCount: scaleCount(44),
                 spread: 360,
-                startVelocity: 32,
-                ticks: 85,
+                startVelocity: isMobile ? 26 : 32,
+                ticks: 80,
                 gravity: 0.65,
-                scalar: 1.05,
+                scalar: 1.0,
                 origin: { x: leftX, y: highY },
                 colors: loopColors,
                 zIndex: 9999
             });
             confetti({
-                particleCount: 48,
+                particleCount: scaleCount(44),
                 spread: 360,
-                startVelocity: 32,
-                ticks: 85,
+                startVelocity: isMobile ? 26 : 32,
+                ticks: 80,
                 gravity: 0.65,
-                scalar: 1.05,
+                scalar: 1.0,
                 origin: { x: rightX, y: highY },
                 colors: loopColors,
                 zIndex: 9999
             });
         } else if (burstStep % 3 === 2) {
-            // Golden Star & Circle Aerial Burst Above Modal
             confetti({
-                particleCount: 52,
+                particleCount: scaleCount(48),
                 spread: 360,
-                startVelocity: 30,
-                ticks: 95,
+                startVelocity: isMobile ? 25 : 30,
+                ticks: 90,
                 gravity: 0.55,
                 shapes: ['star', 'circle'],
-                scalar: 1.25,
+                scalar: isMobile ? 1.1 : 1.25,
                 origin: {
                     x: 0.3 + Math.random() * 0.4,
                     y: 0.16 + Math.random() * 0.18
@@ -154,25 +163,24 @@ export function launchJackpotConfetti(winnerColor) {
                 zIndex: 9999
             });
         } else {
-            // Dual Side Arcade Cannons
             confetti({
-                particleCount: 42,
+                particleCount: scaleCount(38),
                 angle: 58,
                 spread: 55,
-                startVelocity: 50,
+                startVelocity: isMobile ? 42 : 50,
                 origin: { x: 0.02, y: 0.72 },
                 colors: loopColors,
                 zIndex: 9999
             });
             confetti({
-                particleCount: 42,
+                particleCount: scaleCount(38),
                 angle: 122,
                 spread: 55,
-                startVelocity: 50,
+                startVelocity: isMobile ? 42 : 50,
                 origin: { x: 0.98, y: 0.72 },
                 colors: loopColors,
                 zIndex: 9999
             });
         }
-    }, 820);
+    }, loopCadenceMs);
 }
