@@ -1,85 +1,50 @@
 /**
  * ============================================================================
- * PROCEDURAL MULTI-THEME SOUND & BACKGROUND MUSIC ENGINE (TONE.JS)
- * Idle-preloads Tone.js so iOS Safari & mobile Chrome unlock Web Audio
- * synchronously on the very first user tap without silent first-spin lag.
+ * PROCEDURAL MULTI-THEME SOUND & BACKGROUND MUSIC ENGINE (NATIVE WEB AUDIO)
+ * Uses pure Web Audio API with synchronous iOS Safari & Android Chrome unlock
+ * (1-sample silent buffer + resume inside user gesture) so sound plays
+ * reliably on the very first tap with zero external script delay.
  * ============================================================================
  */
 import { SCALE_NOTES, BGM_PATTERNS } from './config.js';
 import { state } from './state.js';
 
-let toneScriptPromise = null;
-let toneCacheWarmed = false;
-let gestureListenerAttached = false;
+const NOTE_OFFSETS = {
+    C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11
+};
 
-/**
- * Warms the browser HTTP cache for tone.min.js without executing it before a user gesture
- * (avoids Chromium's "AudioContext was not allowed to start" autoplay warning).
- */
-export function warmToneCache() {
-    if (toneCacheWarmed || typeof window.Tone !== 'undefined') return;
-    toneCacheWarmed = true;
+const freqCache = new Map();
 
-    try {
-        fetch('/vendor/tone.min.js', { cache: 'force-cache' }).catch(() => {});
-    } catch (e) {}
+function noteToFreq(note) {
+    if (typeof note === 'number') return note;
+    if (!note || typeof note !== 'string') return 440;
+    const cached = freqCache.get(note);
+    if (cached) return cached;
 
-    if (!gestureListenerAttached && typeof window !== 'undefined') {
-        gestureListenerAttached = true;
-        const onFirstGesture = () => {
-            window.removeEventListener('pointerdown', onFirstGesture, true);
-            window.removeEventListener('keydown', onFirstGesture, true);
-            preloadTone().then(() => {
-                if (window.Tone && window.Tone.context && window.Tone.context.state !== 'running') {
-                    window.Tone.start().catch(() => {});
-                }
-            }).catch(() => {});
-        };
-        window.addEventListener('pointerdown', onFirstGesture, { capture: true, passive: true });
-        window.addEventListener('keydown', onFirstGesture, { capture: true, passive: true });
-    }
-}
-
-export function preloadTone() {
-    if (typeof window.Tone !== 'undefined') {
-        return Promise.resolve(window.Tone);
-    }
-    if (toneScriptPromise) return toneScriptPromise;
-
-    window.TONE_SILENCE_LOGGING = true;
-    toneScriptPromise = new Promise((resolve, reject) => {
-        const s = document.createElement('script');
-        s.src = '/vendor/tone.min.js';
-        s.async = true;
-        s.onload = () => resolve(window.Tone);
-        s.onerror = (err) => {
-            toneScriptPromise = null;
-            reject(err);
-        };
-        document.head.appendChild(s);
-    });
-    return toneScriptPromise;
+    const match = note.trim().match(/^([A-Ga-g])([#b]?)(-?\d)$/);
+    if (!match) return 440;
+    let semitone = NOTE_OFFSETS[match[1].toUpperCase()];
+    if (match[2] === '#') semitone += 1;
+    else if (match[2] === 'b') semitone -= 1;
+    const octave = parseInt(match[3], 10);
+    const midi = (octave + 1) * 12 + semitone;
+    const freq = 440 * Math.pow(2, (midi - 69) / 12);
+    freqCache.set(note, freq);
+    return freq;
 }
 
 class SoundEngine {
     constructor() {
+        this.ctx = null;
+        this.masterGain = null;
         this.initialized = false;
-        this.initPromise = null;
+        this.iosUnlocked = false;
         this.tickStep = 0;
-        this.lastTickTime = 0;
+        this.lastTickAt = 0;
         this.bgmStep = 0;
         this.bgmInterval = null;
-        this.woodSynth = null;
-        this.bellSynth = null;
-        this.cyberSynth = null;
-        this.retroSynth = null;
-        this.subSynth = null;
-        this.winSynth = null;
-        this.bgmBassSynth = null;
-        this.bgmPadSynth = null;
-        this.bgmLeadSynth = null;
+        this.gestureBound = false;
 
-        // Pause BGM cleanly while mobile screen/tab is backgrounded
         if (typeof document !== 'undefined') {
             document.addEventListener('visibilitychange', () => {
                 if (document.hidden) {
@@ -91,142 +56,107 @@ class SoundEngine {
         }
     }
 
+    bindFirstGestureUnlock() {
+        if (this.gestureBound || typeof window === 'undefined') return;
+        this.gestureBound = true;
+        const onGesture = () => {
+            this.unlock();
+            if (this.ctx && this.ctx.state === 'running') {
+                window.removeEventListener('touchstart', onGesture, true);
+                window.removeEventListener('pointerdown', onGesture, true);
+                window.removeEventListener('click', onGesture, true);
+                window.removeEventListener('keydown', onGesture, true);
+            }
+        };
+        window.addEventListener('touchstart', onGesture, { capture: true, passive: true });
+        window.addEventListener('pointerdown', onGesture, { capture: true, passive: true });
+        window.addEventListener('click', onGesture, { capture: true, passive: true });
+        window.addEventListener('keydown', onGesture, { capture: true, passive: true });
+    }
+
     /**
-     * Call synchronously inside click/tap handlers so mobile Safari unlocks AudioContext immediately.
+     * Synchronously creates & unlocks AudioContext inside a user gesture
+     * (required for iPhone/iPad Safari & Android Chrome audio output).
      */
     unlock() {
-        if (typeof window.Tone !== 'undefined' && window.Tone.context && window.Tone.context.state !== 'running') {
-            try {
-                window.Tone.start().catch(() => {});
-            } catch (e) {}
+        try {
+            if (!this.ctx) {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (!AudioCtx) return null;
+                this.ctx = new AudioCtx();
+                this.masterGain = this.ctx.createGain();
+                this.masterGain.gain.value = 0.85;
+                this.masterGain.connect(this.ctx.destination);
+                this.initialized = true;
+            }
+            if (this.ctx.state === 'suspended') {
+                this.ctx.resume().catch(() => {});
+            }
+            if (!this.iosUnlocked && this.ctx) {
+                const buf = this.ctx.createBuffer(1, 1, 22050);
+                const src = this.ctx.createBufferSource();
+                src.buffer = buf;
+                src.connect(this.ctx.destination);
+                src.start(0);
+                this.iosUnlocked = true;
+            }
+            return this.ctx;
+        } catch (err) {
+            return null;
         }
     }
 
     async init() {
-        this.unlock();
-        if (this.initialized) return;
-        if (this.initPromise) return this.initPromise;
-
-        this.initPromise = (async () => {
+        const ctx = this.unlock();
+        if (ctx && ctx.state === 'suspended') {
             try {
-                await preloadTone();
-                await Tone.start();
+                await ctx.resume();
+            } catch (e) {}
+        }
+        return this.initialized;
+    }
 
-                // 1. Crisp percussive peg click / woodblock
-                this.woodSynth = new Tone.MembraneSynth({
-                    pitchDecay: 0.012,
-                    octaves: 2.5,
-                    oscillator: { type: 'sine' },
-                    envelope: {
-                        attack: 0.001,
-                        decay: 0.045,
-                        sustain: 0,
-                        release: 0.02
-                    }
-                }).toDestination();
-                this.woodSynth.volume.value = -8;
-
-                // 2. Melodic FM Marimba / Chime Bell synth for musical ticks
-                this.bellSynth = new Tone.PolySynth(Tone.FMSynth, {
-                    harmonicity: 3,
-                    modulationIndex: 8,
-                    oscillator: { type: 'sine' },
-                    envelope: {
-                        attack: 0.001,
-                        decay: 0.14,
-                        sustain: 0,
-                        release: 0.08
-                    },
-                    modulation: { type: 'triangle' },
-                    modulationEnvelope: {
-                        attack: 0.001,
-                        decay: 0.08,
-                        sustain: 0,
-                        release: 0.04
-                    }
-                }).toDestination();
-                this.bellSynth.volume.value = -9;
-
-                // 3. Futuristic Cyber Synth for sci-fi ticks
-                this.cyberSynth = new Tone.Synth({
-                    oscillator: { type: 'sawtooth' },
-                    envelope: {
-                        attack: 0.002,
-                        decay: 0.07,
-                        sustain: 0,
-                        release: 0.04
-                    }
-                }).toDestination();
-                this.cyberSynth.volume.value = -13;
-
-                // 4. 8-Bit Square Wave Retro Synth
-                this.retroSynth = new Tone.Synth({
-                    oscillator: { type: 'square' },
-                    envelope: {
-                        attack: 0.001,
-                        decay: 0.06,
-                        sustain: 0,
-                        release: 0.02
-                    }
-                }).toDestination();
-                this.retroSynth.volume.value = -14;
-
-                // 5. Deep Sub-Bass Impact for dramatic lock-in & launch
-                this.subSynth = new Tone.MembraneSynth({
-                    pitchDecay: 0.06,
-                    octaves: 4,
-                    oscillator: { type: 'sine' },
-                    envelope: {
-                        attack: 0.002,
-                        decay: 0.35,
-                        sustain: 0,
-                        release: 0.18
-                    }
-                }).toDestination();
-                this.subSynth.volume.value = -5;
-
-                // 6. Rich Polyphonic Brass/Chime Synth for Victory Fanfares
-                this.winSynth = new Tone.PolySynth(Tone.Synth, {
-                    oscillator: { type: 'triangle8' },
-                    envelope: {
-                        attack: 0.015,
-                        decay: 0.35,
-                        sustain: 0.25,
-                        release: 0.9
-                    }
-                }).toDestination();
-                this.winSynth.volume.value = -5;
-
-                // 7. Background Music Synths (Bass, Chord Pad, Melody Lead)
-                this.bgmBassSynth = new Tone.Synth({
-                    oscillator: { type: 'triangle' },
-                    envelope: { attack: 0.01, decay: 0.18, sustain: 0.1, release: 0.15 }
-                }).toDestination();
-                this.bgmBassSynth.volume.value = -15;
-
-                this.bgmPadSynth = new Tone.PolySynth(Tone.Synth, {
-                    oscillator: { type: 'sine' },
-                    envelope: { attack: 0.04, decay: 0.3, sustain: 0.25, release: 0.5 }
-                }).toDestination();
-                this.bgmPadSynth.volume.value = -20;
-
-                this.bgmLeadSynth = new Tone.Synth({
-                    oscillator: { type: 'amsine' },
-                    envelope: { attack: 0.005, decay: 0.15, sustain: 0.05, release: 0.2 }
-                }).toDestination();
-                this.bgmLeadSynth.volume.value = -16;
-
-                this.initialized = true;
-            } catch (err) {
-                console.warn('Audio initialization skipped:', err);
-            } finally {
-                if (!this.initialized) {
-                    this.initPromise = null;
-                }
+    playTone(noteOrFreq, opts = {}) {
+        const ctx = this.ctx;
+        if (!ctx || !this.masterGain) return;
+        try {
+            if (ctx.state === 'suspended') {
+                ctx.resume().catch(() => {});
             }
-        })();
+            const now = Math.max(ctx.currentTime, opts.startTime || ctx.currentTime);
+            const freq = noteToFreq(noteOrFreq);
+            const type = opts.type || 'sine';
+            const attack = opts.attack ?? 0.003;
+            const duration = opts.duration ?? 0.09;
+            const peakGain = opts.gain ?? 0.22;
 
-        return this.initPromise;
+            const osc = ctx.createOscillator();
+            const gainNode = ctx.createGain();
+
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, now);
+            if (opts.pitchEnd) {
+                osc.frequency.exponentialRampToValueAtTime(Math.max(20, opts.pitchEnd), now + duration);
+            }
+
+            gainNode.gain.setValueAtTime(0.0001, now);
+            gainNode.gain.linearRampToValueAtTime(peakGain, now + attack);
+            gainNode.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+            osc.connect(gainNode);
+            gainNode.connect(this.masterGain);
+
+            osc.start(now);
+            osc.stop(now + duration + 0.02);
+        } catch (e) {}
+    }
+
+    playChord(notes, opts = {}) {
+        if (!Array.isArray(notes) || notes.length === 0) return;
+        const perNoteGain = (opts.gain ?? 0.2) / Math.sqrt(notes.length);
+        notes.forEach((n) => {
+            this.playTone(n, { ...opts, gain: perNoteGain });
+        });
     }
 
     async startBGM() {
@@ -239,7 +169,7 @@ class SoundEngine {
         this.bgmStep = 0;
 
         this.bgmInterval = setInterval(() => {
-            if (!state.bgmEnabled || !this.initialized || document.hidden) return;
+            if (!state.bgmEnabled || !this.ctx || document.hidden) return;
             try {
                 const p = BGM_PATTERNS[state.bgmTrack] || BGM_PATTERNS.showtime;
                 const idx = this.bgmStep % 16;
@@ -247,17 +177,17 @@ class SoundEngine {
 
                 const bassNote = p.bass[idx];
                 if (bassNote) {
-                    this.bgmBassSynth.triggerAttackRelease(bassNote, '16n');
+                    this.playTone(bassNote, { type: 'triangle', duration: 0.16, gain: 0.12 });
                 }
 
                 const chord = p.chords[chordIdx];
                 if (chord) {
-                    this.bgmPadSynth.triggerAttackRelease(chord, '4n');
+                    this.playChord(chord, { type: 'sine', attack: 0.025, duration: 0.36, gain: 0.09 });
                 }
 
                 const leadNote = p.lead[idx];
                 if (leadNote) {
-                    this.bgmLeadSynth.triggerAttackRelease(leadNote, '16n');
+                    this.playTone(leadNote, { type: 'sine', duration: 0.14, gain: 0.1 });
                 }
 
                 this.bgmStep++;
@@ -273,122 +203,125 @@ class SoundEngine {
     }
 
     playSpinStart() {
-        if (!state.soundEnabled || !this.initialized) return;
-        try {
-            this.unlock();
-            const now = Tone.now() + 0.005;
-            this.tickStep = 0;
-            this.lastTickTime = now;
-            const launchNotes = ['C4', 'G4', 'C5', 'E5'];
-            launchNotes.forEach((n, idx) => {
-                this.bellSynth.triggerAttackRelease(n, '32n', now + idx * 0.035, 0.7);
+        if (!state.soundEnabled) return;
+        const ctx = this.unlock();
+        if (!ctx) return;
+        const now = ctx.currentTime + 0.005;
+        this.tickStep = 0;
+        this.lastTickAt = 0;
+        const launchNotes = ['C4', 'G4', 'C5', 'E5'];
+        launchNotes.forEach((n, idx) => {
+            this.playTone(n, {
+                type: 'triangle',
+                startTime: now + idx * 0.035,
+                duration: 0.1,
+                gain: 0.22
             });
-            this.subSynth.triggerAttackRelease('C2', '16n', now);
-        } catch (e) {}
+        });
+        this.playTone(130, {
+            type: 'sine',
+            startTime: now,
+            duration: 0.22,
+            pitchEnd: 48,
+            gain: 0.32
+        });
     }
 
     playTick(speedRatio = 1) {
-        if (!state.soundEnabled || !this.initialized) return;
-        try {
-            const now = Tone.now();
-            // Guarantee strictly monotonic Tone.js start times during rapid high-speed ticks
-            if (now <= this.lastTickTime + 0.018) return;
-            const t = Math.max(now, this.lastTickTime + 0.018);
-            this.lastTickTime = t;
+        if (!state.soundEnabled) return;
+        const ctx = this.ctx;
+        if (!ctx) return;
 
-            const theme = state.soundTheme || 'arcade';
-            const scale = SCALE_NOTES[theme] || SCALE_NOTES.arcade;
-            const noteIdx = (speedRatio > 0.22)
-                ? (this.tickStep++ % scale.length)
-                : Math.max(0, Math.floor(speedRatio * 4.5 * scale.length) % scale.length);
-            const note = scale[noteIdx];
+        const nowMs = performance.now();
+        if (nowMs - this.lastTickAt < 22) return;
+        this.lastTickAt = nowMs;
 
-            if (theme === 'arcade') {
-                this.bellSynth.triggerAttackRelease(note, '32n', t, 0.75);
-                this.woodSynth.triggerAttackRelease(speedRatio > 0.3 ? 'G3' : 'D3', '32n', t);
-            } else if (theme === 'casino') {
-                const clickPitch = speedRatio > 0.5 ? 'A4' : (speedRatio > 0.2 ? 'F4' : 'C4');
-                this.woodSynth.triggerAttackRelease(clickPitch, '32n', t);
-                if (speedRatio < 0.35 || this.tickStep % 2 === 0) {
-                    this.bellSynth.triggerAttackRelease(note, '64n', t, 0.45);
-                }
-            } else if (theme === 'marimba') {
-                this.bellSynth.triggerAttackRelease(note, '16n', t, 0.9);
-            } else if (theme === 'cyber') {
-                this.cyberSynth.triggerAttackRelease(note, '32n', t);
-                this.woodSynth.triggerAttackRelease('C3', '32n', t);
-            } else if (theme === 'retro') {
-                this.retroSynth.triggerAttackRelease(note, '32n', t);
-            } else if (theme === 'crystal') {
-                this.bellSynth.triggerAttackRelease(note, '16n', t, 0.85);
+        const theme = state.soundTheme || 'arcade';
+        const scale = SCALE_NOTES[theme] || SCALE_NOTES.arcade;
+        const noteIdx = (speedRatio > 0.22)
+            ? (this.tickStep++ % scale.length)
+            : Math.max(0, Math.floor(speedRatio * 4.5 * scale.length) % scale.length);
+        const note = scale[noteIdx];
+
+        if (theme === 'arcade') {
+            this.playTone(note, { type: 'triangle', duration: 0.085, gain: 0.2 });
+            this.playTone(speedRatio > 0.3 ? 210 : 155, { type: 'sine', duration: 0.045, pitchEnd: 75, gain: 0.18 });
+        } else if (theme === 'casino') {
+            const clickPitch = speedRatio > 0.5 ? 460 : (speedRatio > 0.2 ? 340 : 250);
+            this.playTone(clickPitch, { type: 'triangle', duration: 0.035, pitchEnd: 110, gain: 0.24 });
+            if (speedRatio < 0.35 || this.tickStep % 2 === 0) {
+                this.playTone(note, { type: 'sine', duration: 0.055, gain: 0.12 });
             }
-        } catch (e) {
-            // Ignore rapid trigger collisions
+        } else if (theme === 'marimba') {
+            this.playTone(note, { type: 'sine', duration: 0.13, gain: 0.26 });
+        } else if (theme === 'cyber') {
+            this.playTone(note, { type: 'sawtooth', duration: 0.065, gain: 0.12 });
+            this.playTone(140, { type: 'sine', duration: 0.04, pitchEnd: 65, gain: 0.15 });
+        } else if (theme === 'retro') {
+            this.playTone(note, { type: 'square', duration: 0.055, gain: 0.11 });
+        } else if (theme === 'crystal') {
+            this.playTone(note, { type: 'sine', duration: 0.14, gain: 0.22 });
+            this.playTone(noteToFreq(note) * 2, { type: 'sine', duration: 0.08, gain: 0.08 });
         }
     }
 
     playSuspenseHeartbeat() {
-        if (!state.soundEnabled || !this.initialized) return;
-        try {
-            const now = Tone.now() + 0.005;
-            this.subSynth.triggerAttackRelease('G1', '16n', now);
-            this.subSynth.triggerAttackRelease('C2', '8n', now + 0.14);
-            this.bellSynth.triggerAttackRelease(['G5', 'C6'], '16n', now + 0.02, 0.8);
-        } catch (e) {}
+        if (!state.soundEnabled) return;
+        const ctx = this.ctx;
+        if (!ctx) return;
+        const now = ctx.currentTime + 0.005;
+        this.playTone(110, { type: 'sine', startTime: now, duration: 0.16, pitchEnd: 42, gain: 0.34 });
+        this.playTone(130, { type: 'sine', startTime: now + 0.14, duration: 0.22, pitchEnd: 46, gain: 0.36 });
+        this.playChord(['G5', 'C6'], { type: 'triangle', startTime: now + 0.02, duration: 0.18, gain: 0.2 });
     }
 
     playWinFanfare() {
-        if (!state.soundEnabled || !this.initialized || !this.winSynth) return;
-        try {
-            const now = Tone.now() + 0.005;
-            const theme = state.soundTheme || 'arcade';
+        if (!state.soundEnabled) return;
+        const ctx = this.ctx;
+        if (!ctx) return;
+        const now = ctx.currentTime + 0.005;
+        const theme = state.soundTheme || 'arcade';
 
-            if (theme === 'cyber') {
-                this.winSynth.triggerAttackRelease(['A3', 'E4', 'A4', 'C5'], '16n', now);
-                this.winSynth.triggerAttackRelease(['F3', 'C4', 'F4', 'A4'], '16n', now + 0.13);
-                this.winSynth.triggerAttackRelease(['G3', 'D4', 'G4', 'B4'], '16n', now + 0.26);
-                this.winSynth.triggerAttackRelease(['A3', 'E4', 'A4', 'C#5', 'E5', 'A5'], '2n', now + 0.40);
-                this.bellSynth.triggerAttackRelease(['E6', 'A6'], '4n', now + 0.42);
-            } else if (theme === 'retro') {
-                ['C5', 'E5', 'G5', 'C6', 'G5', 'C6', 'E6', 'G6'].forEach((n, idx) => {
-                    this.retroSynth.triggerAttackRelease(n, '16n', now + idx * 0.065);
-                });
-                this.winSynth.triggerAttackRelease(['C4', 'E4', 'G4', 'C5'], '2n', now + 0.52);
-            } else {
-                this.winSynth.triggerAttackRelease(['C4', 'E4', 'G4', 'C5'], '16n', now);
-                this.winSynth.triggerAttackRelease(['D4', 'F4', 'A4', 'D5'], '16n', now + 0.11);
-                this.winSynth.triggerAttackRelease(['E4', 'G4', 'B4', 'E5'], '16n', now + 0.22);
-                this.winSynth.triggerAttackRelease(['C4', 'G4', 'C5', 'E5', 'G5', 'C6'], '2n', now + 0.35);
+        if (theme === 'cyber') {
+            this.playChord(['A3', 'E4', 'A4', 'C5'], { type: 'sawtooth', startTime: now, duration: 0.14, gain: 0.18 });
+            this.playChord(['F3', 'C4', 'F4', 'A4'], { type: 'sawtooth', startTime: now + 0.13, duration: 0.14, gain: 0.18 });
+            this.playChord(['G3', 'D4', 'G4', 'B4'], { type: 'sawtooth', startTime: now + 0.26, duration: 0.14, gain: 0.18 });
+            this.playChord(['A3', 'E4', 'A4', 'C#5', 'E5', 'A5'], { type: 'triangle', startTime: now + 0.4, duration: 0.7, gain: 0.32 });
+        } else if (theme === 'retro') {
+            ['C5', 'E5', 'G5', 'C6', 'G5', 'C6', 'E6', 'G6'].forEach((n, idx) => {
+                this.playTone(n, { type: 'square', startTime: now + idx * 0.065, duration: 0.09, gain: 0.14 });
+            });
+            this.playChord(['C4', 'E4', 'G4', 'C5'], { type: 'triangle', startTime: now + 0.52, duration: 0.6, gain: 0.26 });
+        } else {
+            this.playChord(['C4', 'E4', 'G4', 'C5'], { type: 'triangle', startTime: now, duration: 0.13, gain: 0.24 });
+            this.playChord(['D4', 'F4', 'A4', 'D5'], { type: 'triangle', startTime: now + 0.11, duration: 0.13, gain: 0.24 });
+            this.playChord(['E4', 'G4', 'B4', 'E5'], { type: 'triangle', startTime: now + 0.22, duration: 0.13, gain: 0.24 });
+            this.playChord(['C4', 'G4', 'C5', 'E5', 'G5', 'C6'], { type: 'triangle', startTime: now + 0.35, duration: 0.75, gain: 0.34 });
 
-                ['C6', 'E6', 'G6', 'C7'].forEach((n, idx) => {
-                    this.bellSynth.triggerAttackRelease(n, '16n', now + 0.36 + idx * 0.06, 0.65);
-                });
-            }
-            this.subSynth.triggerAttackRelease('C2', '4n', now + 0.35);
-        } catch (e) {
-            console.warn(e);
+            ['C6', 'E6', 'G6', 'C7'].forEach((n, idx) => {
+                this.playTone(n, { type: 'sine', startTime: now + 0.36 + idx * 0.06, duration: 0.2, gain: 0.16 });
+            });
         }
+        this.playTone(130, { type: 'sine', startTime: now + 0.35, duration: 0.38, pitchEnd: 52, gain: 0.32 });
     }
 
     playBoingSound() {
-        if (!state.soundEnabled || !this.initialized || !this.woodSynth) return;
-        try {
-            const now = Tone.now() + 0.005;
-            this.woodSynth.triggerAttackRelease('C2', '8n', now);
-            if (this.bellSynth) {
-                this.bellSynth.triggerAttackRelease(['G5', 'E5', 'C6'], '16n', now + 0.05, 0.85);
-            }
-        } catch (e) {}
+        if (!state.soundEnabled || !this.ctx) return;
+        const now = this.ctx.currentTime + 0.005;
+        this.playTone(150, { type: 'sine', startTime: now, duration: 0.18, pitchEnd: 420, gain: 0.26 });
+        this.playChord(['G5', 'E5', 'C6'], { type: 'triangle', startTime: now + 0.05, duration: 0.12, gain: 0.18 });
     }
 
     playAlarmSiren() {
-        if (!state.soundEnabled || !this.initialized || !this.cyberSynth) return;
-        try {
-            const now = Tone.now() + 0.005;
-            this.cyberSynth.triggerAttackRelease('F5', '32n', now);
-            this.cyberSynth.triggerAttackRelease('C6', '32n', now + 0.08);
-        } catch (e) {}
+        if (!state.soundEnabled || !this.ctx) return;
+        const now = this.ctx.currentTime + 0.005;
+        this.playTone('F5', { type: 'sawtooth', startTime: now, duration: 0.075, gain: 0.14 });
+        this.playTone('C6', { type: 'sawtooth', startTime: now + 0.08, duration: 0.075, gain: 0.14 });
     }
 }
 
 export const soundEngine = new SoundEngine();
+
+export function warmToneCache() {
+    soundEngine.bindFirstGestureUnlock();
+}
