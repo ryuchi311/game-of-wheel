@@ -13,6 +13,8 @@
     <meta name="robots" content="index, follow">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Game of Wheel">
+    <link rel="manifest" href="/manifest.json">
 
     <!-- Favicon & Touch Icon -->
     <link rel="icon" type="image/png" href="/images/favicon.png">
@@ -366,12 +368,18 @@
                     </div>
                 </div>
 
-                <!-- Theme Gallery Trigger & Wheel Refresh Rate Toggle -->
+                <!-- Theme Gallery Trigger, Install App & Wheel Refresh Rate Toggle -->
                 <div class="pt-2.5 border-t border-white/10 flex flex-wrap items-center justify-between gap-2.5">
-                    <button id="openThemeGalleryBtn" type="button" class="game-btn game-btn-purple px-3 py-1.5 text-xs flex items-center gap-1.5 min-h-[36px]">
-                        <i class="fa-solid fa-palette text-[11px]"></i>
-                        <span>Browse Themes</span>
-                    </button>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <button id="openThemeGalleryBtn" type="button" class="game-btn game-btn-purple px-3 py-1.5 text-xs flex items-center gap-1.5 min-h-[36px]">
+                            <i class="fa-solid fa-palette text-[11px]"></i>
+                            <span>Browse Themes</span>
+                        </button>
+                        <button id="installAppBtn" type="button" class="game-btn game-btn-blue px-3 py-1.5 text-xs flex items-center gap-1.5 min-h-[36px]">
+                            <i class="fa-solid fa-mobile-screen-button text-[11px]"></i>
+                            <span>Install App</span>
+                        </button>
+                    </div>
 
                     <div class="flex items-center gap-2">
                         <span class="text-[11px] font-semibold text-slate-300">FPS</span>
@@ -609,6 +617,10 @@
                 </div>
 
                 <div class="flex items-center gap-5">
+                    <button id="footerInstallBtn" type="button" class="font-semibold text-[#8BBBE0] hover:text-white transition flex items-center gap-1.5">
+                        <i class="fa-solid fa-download text-[10px]"></i>
+                        <span>Install App</span>
+                    </button>
                     <button id="footerDonateBtn" type="button" class="font-semibold text-[#FF9419] hover:text-white transition">
                         Support Project
                     </button>
@@ -893,7 +905,64 @@
         <span id="stageCornerRoomCode" class="font-mono text-[11px] sm:text-xs font-extrabold tracking-widest text-[#FF9419]">------</span>
     </button>
 
+    <!-- Install App (iPhone & Android PWA) Modal -->
+    <div id="installAppModal" role="dialog" aria-modal="true" class="fixed inset-0 z-50 hidden items-start justify-center p-4 bg-[#0B0914]/85 backdrop-blur-sm overflow-y-auto overscroll-contain">
+        <div class="game-clipboard-card animate-modal-pop max-w-md w-full relative my-auto">
+            <button id="closeInstallAppModalBtn" type="button" aria-label="Close Install App Modal" class="game-btn game-btn-slate game-circle-btn absolute top-3.5 right-3.5 w-9 h-9 sm:w-8 sm:h-8 flex items-center justify-center z-20">
+                <i class="fa-solid fa-xmark text-xs"></i>
+            </button>
+
+            <div class="game-clipboard-inner p-5 sm:p-6 text-left">
+                <div class="flex items-center gap-3 mb-4 pr-8">
+                    <img src="/images/favicon.png" alt="Game of Wheel" width="44" height="44" class="w-11 h-11 rounded-xl border border-white/25 shadow-md shrink-0">
+                    <div>
+                        <span class="text-[10px] font-mono font-bold uppercase tracking-wider text-[#8BBBE0]">Mobile App</span>
+                        <h3 class="font-display text-lg font-extrabold text-white leading-tight">Install Game of Wheel</h3>
+                    </div>
+                </div>
+
+                <p class="text-xs text-slate-300 mb-4">Add Game of Wheel to your home screen for full-screen, fast, app-like access on iPhone and Android—no app store needed.</p>
+
+                <!-- Native 1-Tap Install Button (shown when Android/Chrome/Edge native prompt is ready) -->
+                <div id="nativeInstallSection" class="hidden mb-4">
+                    <button id="triggerNativeInstallBtn" type="button" class="spin-btn-3d w-full py-3 px-4 text-sm font-extrabold flex items-center justify-center gap-2 min-h-[46px]">
+                        <i class="fa-solid fa-download"></i>
+                        <span>Install App Now</span>
+                    </button>
+                </div>
+
+                <div class="space-y-3">
+                    <!-- iPhone / iPad Instructions -->
+                    <div id="iosInstallSteps" class="p-3.5 rounded-xl bg-[#18152C] border border-white/15">
+                        <div class="flex items-center gap-2 mb-2">
+                            <i class="fa-brands fa-apple text-white text-sm"></i>
+                            <h4 class="text-xs font-bold text-white">iPhone &amp; iPad (Safari)</h4>
+                        </div>
+                        <ol class="text-xs text-slate-300 space-y-1.5 list-decimal list-inside">
+                            <li>Tap the <span class="text-white font-semibold">Share</span> icon <i class="fa-solid fa-arrow-up-from-bracket text-[#8BBBE0] mx-0.5"></i> at the bottom of Safari.</li>
+                            <li>Scroll down and tap <span class="text-white font-semibold">Add to Home Screen</span>.</li>
+                            <li>Tap <span class="text-white font-semibold">Add</span> in the top-right corner.</li>
+                        </ol>
+                    </div>
+
+                    <!-- Android Instructions -->
+                    <div id="androidInstallSteps" class="p-3.5 rounded-xl bg-[#18152C] border border-white/15">
+                        <div class="flex items-center gap-2 mb-2">
+                            <i class="fa-brands fa-android text-[#4ADE80] text-sm"></i>
+                            <h4 class="text-xs font-bold text-white">Android (Chrome / Edge)</h4>
+                        </div>
+                        <ol class="text-xs text-slate-300 space-y-1.5 list-decimal list-inside">
+                            <li>Tap the <span class="text-white font-semibold">Menu</span> icon <span class="font-mono text-white px-1 rounded bg-white/10">⋮</span> in the top-right corner.</li>
+                            <li>Tap <span class="text-white font-semibold">Install app</span> or <span class="text-white font-semibold">Add to Home screen</span>.</li>
+                            <li>Confirm by tapping <span class="text-white font-semibold">Install</span>.</li>
+                        </ol>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Application Entry Module -->
-    <script type="module" src="/js/app.js?v=8"></script>
+    <script type="module" src="/js/app.js?v=10"></script>
 </body>
 </html>

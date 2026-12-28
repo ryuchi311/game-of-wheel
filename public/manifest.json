@@ -1,0 +1,25 @@
+{
+  "name": "Game of Wheel",
+  "short_name": "Game of Wheel",
+  "description": "Interactive Physics Prize & Decision Spinner with Live QR Host Rooms",
+  "start_url": "/?source=pwa",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#131122",
+  "theme_color": "#131122",
+  "orientation": "any",
+  "categories": ["games", "entertainment", "utilities"],
+  "icons": [
+    {
+      "src": "/images/favicon.png",
+      "sizes": "64x64",
+      "type": "image/png"
+    },
+    {
+      "src": "/images/logo-icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

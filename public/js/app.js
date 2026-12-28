@@ -123,6 +123,15 @@ const footerDonateBtn = document.getElementById('footerDonateBtn');
 const donateModal = document.getElementById('donateModal');
 const closeDonateModalBtn = document.getElementById('closeDonateModalBtn');
 
+const installAppBtn = document.getElementById('installAppBtn');
+const footerInstallBtn = document.getElementById('footerInstallBtn');
+const installAppModal = document.getElementById('installAppModal');
+const closeInstallAppModalBtn = document.getElementById('closeInstallAppModalBtn');
+const nativeInstallSection = document.getElementById('nativeInstallSection');
+const triggerNativeInstallBtn = document.getElementById('triggerNativeInstallBtn');
+const iosInstallSteps = document.getElementById('iosInstallSteps');
+const androidInstallSteps = document.getElementById('androidInstallSteps');
+
 const themePickerBtn = document.getElementById('themePickerBtn');
 const openThemeGalleryBtn = document.getElementById('openThemeGalleryBtn');
 const activeThemeSwatches = document.getElementById('activeThemeSwatches');
@@ -210,7 +219,7 @@ async function copyTextToClipboard(text) {
 }
 
 function syncModalBodyLock() {
-    const anyModalOpen = [winnerModal, donateModal, themeModal, hostQrModal].some(
+    const anyModalOpen = [winnerModal, donateModal, themeModal, hostQrModal, installAppModal].some(
         (el) => el && !el.classList.contains('hidden')
     );
     document.body.classList.toggle('modal-open', anyModalOpen);
@@ -1528,6 +1537,96 @@ if (donateModal) {
     });
 }
 
+// ============================================================================
+// PWA INSTALL APP FLOW (ANDROID NATIVE PROMPT + IPHONE SAFARI GUIDE)
+// ============================================================================
+let deferredInstallPrompt = null;
+
+function isRunningStandaloneApp() {
+    return (
+        (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+        window.navigator.standalone === true
+    );
+}
+
+function updateInstallButtonsVisibility() {
+    const hide = isRunningStandaloneApp();
+    if (installAppBtn) installAppBtn.classList.toggle('hidden', hide);
+    if (footerInstallBtn) footerInstallBtn.classList.toggle('hidden', hide);
+    if (nativeInstallSection) {
+        nativeInstallSection.classList.toggle('hidden', !deferredInstallPrompt || hide);
+    }
+}
+
+function openInstallAppModal() {
+    if (!installAppModal) return;
+    const isIos = /iPad|iPhone|iPod/i.test(navigator.userAgent) ||
+        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const isAndroid = /Android/i.test(navigator.userAgent);
+
+    if (iosInstallSteps && androidInstallSteps) {
+        iosInstallSteps.classList.toggle('border-[#8BBBE0]/60', isIos);
+        androidInstallSteps.classList.toggle('border-[#4ADE80]/60', isAndroid);
+    }
+
+    updateInstallButtonsVisibility();
+    installAppModal.classList.remove('hidden');
+    installAppModal.classList.add('flex');
+    syncModalBodyLock();
+}
+
+function closeInstallAppModal() {
+    if (!installAppModal) return;
+    installAppModal.classList.add('hidden');
+    installAppModal.classList.remove('flex');
+    syncModalBodyLock();
+    armSpinGuard(450);
+}
+
+async function handleInstallAppClick() {
+    if (deferredInstallPrompt) {
+        try {
+            deferredInstallPrompt.prompt();
+            const choice = await deferredInstallPrompt.userChoice;
+            if (choice && choice.outcome === 'accepted') {
+                deferredInstallPrompt = null;
+                closeInstallAppModal();
+                updateInstallButtonsVisibility();
+                return;
+            }
+        } catch (e) {}
+    }
+    openInstallAppModal();
+}
+
+window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    updateInstallButtonsVisibility();
+});
+
+window.addEventListener('appinstalled', () => {
+    deferredInstallPrompt = null;
+    closeInstallAppModal();
+    updateInstallButtonsVisibility();
+});
+
+if (installAppBtn) installAppBtn.addEventListener('click', handleInstallAppClick);
+if (footerInstallBtn) footerInstallBtn.addEventListener('click', handleInstallAppClick);
+if (triggerNativeInstallBtn) triggerNativeInstallBtn.addEventListener('click', handleInstallAppClick);
+if (closeInstallAppModalBtn) closeInstallAppModalBtn.addEventListener('click', closeInstallAppModal);
+if (installAppModal) {
+    installAppModal.addEventListener('click', (e) => {
+        if (e.target === installAppModal) closeInstallAppModal();
+    });
+}
+
+if ('serviceWorker' in navigator && (window.isSecureContext || window.location.hostname === 'localhost')) {
+    window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js').catch(() => {});
+    });
+}
+
 // Theme / Color Palette Gallery Controls
 function applyTheme(themeId, recolorExistingSlices = true) {
     const themeObj = THEMES[themeId] || THEMES.sunset;
@@ -2448,7 +2547,9 @@ window.addEventListener('keydown', (e) => {
 
     if (e.code === 'Space') {
         e.preventDefault();
-        if (hostQrModal && !hostQrModal.classList.contains('hidden')) {
+        if (installAppModal && !installAppModal.classList.contains('hidden')) {
+            closeInstallAppModal();
+        } else if (hostQrModal && !hostQrModal.classList.contains('hidden')) {
             closeHostQrModal();
         } else if (themeModal && !themeModal.classList.contains('hidden')) {
             closeThemeModal();
@@ -2460,7 +2561,9 @@ window.addEventListener('keydown', (e) => {
             triggerSpin();
         }
     } else if (e.key === 'Escape') {
-        if (hostQrModal && !hostQrModal.classList.contains('hidden')) {
+        if (installAppModal && !installAppModal.classList.contains('hidden')) {
+            closeInstallAppModal();
+        } else if (hostQrModal && !hostQrModal.classList.contains('hidden')) {
             closeHostQrModal();
         } else if (themeModal && !themeModal.classList.contains('hidden')) {
             closeThemeModal();
@@ -2487,6 +2590,7 @@ function initApp() {
     renderOptionsList();
     renderHistoryList();
     updateMobileQuickStatus();
+    updateInstallButtonsVisibility();
     resizeCanvas();
     ensureAnimationLoopRunning();
 
