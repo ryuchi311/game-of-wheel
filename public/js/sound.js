@@ -9,6 +9,53 @@ import { SCALE_NOTES, BGM_PATTERNS } from './config.js';
 import { state } from './state.js';
 
 let toneScriptPromise = null;
+let toneCacheWarmed = false;
+let preUnlockedAudioCtx = null;
+let gestureListenerAttached = false;
+
+/**
+ * Warms the browser HTTP cache for tone.min.js without executing it before a user gesture
+ * (avoids Chromium's "AudioContext was not allowed to start" autoplay warning).
+ */
+export function warmToneCache() {
+    if (toneCacheWarmed || typeof window.Tone !== 'undefined') return;
+    toneCacheWarmed = true;
+
+    try {
+        fetch('/vendor/tone.min.js', { cache: 'force-cache' }).catch(() => {});
+    } catch (e) {}
+
+    if (!gestureListenerAttached && typeof window !== 'undefined') {
+        gestureListenerAttached = true;
+        const onFirstGesture = () => {
+            window.removeEventListener('pointerdown', onFirstGesture, true);
+            window.removeEventListener('keydown', onFirstGesture, true);
+            unlockNativeAudioContext();
+            preloadTone().catch(() => {});
+        };
+        window.addEventListener('pointerdown', onFirstGesture, { capture: true, passive: true });
+        window.addEventListener('keydown', onFirstGesture, { capture: true, passive: true });
+    }
+}
+
+function unlockNativeAudioContext() {
+    if (typeof window.Tone !== 'undefined') return;
+    if (preUnlockedAudioCtx) {
+        if (preUnlockedAudioCtx.state === 'suspended') {
+            preUnlockedAudioCtx.resume().catch(() => {});
+        }
+        return;
+    }
+    try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) {
+            preUnlockedAudioCtx = new AudioCtx();
+            if (preUnlockedAudioCtx.state === 'suspended') {
+                preUnlockedAudioCtx.resume().catch(() => {});
+            }
+        }
+    } catch (e) {}
+}
 
 export function preloadTone() {
     if (typeof window.Tone !== 'undefined') {
@@ -16,11 +63,20 @@ export function preloadTone() {
     }
     if (toneScriptPromise) return toneScriptPromise;
 
+    window.TONE_SILENCE_LOGGING = true;
     toneScriptPromise = new Promise((resolve, reject) => {
         const s = document.createElement('script');
         s.src = '/vendor/tone.min.js';
         s.async = true;
-        s.onload = () => resolve(window.Tone);
+        s.onload = () => {
+            try {
+                if (preUnlockedAudioCtx && window.Tone && typeof window.Tone.setContext === 'function') {
+                    window.Tone.setContext(preUnlockedAudioCtx, true);
+                    preUnlockedAudioCtx = null;
+                }
+            } catch (e) {}
+            resolve(window.Tone);
+        };
         s.onerror = (err) => {
             toneScriptPromise = null;
             reject(err);
@@ -64,6 +120,7 @@ class SoundEngine {
      * Call synchronously inside click/tap handlers so mobile Safari unlocks AudioContext immediately.
      */
     unlock() {
+        unlockNativeAudioContext();
         if (typeof window.Tone !== 'undefined' && window.Tone.context && window.Tone.context.state !== 'running') {
             try {
                 window.Tone.start().catch(() => {});

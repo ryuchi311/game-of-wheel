@@ -11,7 +11,7 @@
     <meta name="author" content="Checago">
     <meta name="theme-color" content="#131122">
     <meta name="robots" content="index, follow">
-    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 
     <!-- Favicon & Touch Icon -->
@@ -183,12 +183,12 @@
                 <!-- Live Telemetry / Status Pill (Single-line truncated to prevent vertical jitter during spin) -->
                 <div class="mb-2.5 sm:mb-4 game-ribbon-banner flex items-center gap-2 text-xs max-w-full overflow-hidden">
                     <span id="statusIndicator" class="w-2.5 h-2.5 rounded-full bg-[#22C55E] border border-white/80 shadow-[0_0_8px_#22C55E] shrink-0"></span>
-                    <span id="currentSliceLabel" class="font-semibold text-slate-100 truncate">Ready — tap the wheel to spin</span>
+                    <span id="currentSliceLabel" class="font-semibold text-slate-100 truncate">Ready — press Spin to start</span>
                 </div>
 
                 <!-- Responsive Canvas Container -->
                 <div id="wheelWrapper" class="relative w-full max-w-[min(86vw,390px)] sm:max-w-[460px] lg:max-w-[490px] aspect-square flex items-center justify-center wheel-glow select-none my-0.5 sm:my-1">
-                    <canvas id="wheelCanvas" class="w-full h-full cursor-pointer transition-transform duration-150 active:scale-[0.99]" title="Tap or flick to spin"></canvas>
+                    <canvas id="wheelCanvas" class="w-full h-full cursor-default"></canvas>
                     
                     <!-- 3D Tactile Center Hub Spin Trigger -->
                     <button id="centerHubBtn" type="button" aria-label="Spin the wheel" class="absolute w-14 h-14 sm:w-[76px] sm:h-[76px] rounded-full theme-hub-ring flex flex-col items-center justify-center group active:scale-95 transition-all">
@@ -894,6 +894,6 @@
     </button>
 
     <!-- Application Entry Module -->
-    <script type="module" src="/js/app.js?v=6"></script>
+    <script type="module" src="/js/app.js?v=8"></script>
 </body>
 </html>

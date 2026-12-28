@@ -7,7 +7,7 @@
  */
 import { PRESETS, THEMES } from './config.js';
 import { state, saveStateToStorage, loadStateFromStorage, getActivePalette } from './state.js';
-import { soundEngine, preloadTone } from './sound.js';
+import { soundEngine, warmToneCache } from './sound.js';
 import { resizeCanvas, getWinningSliceIndex, drawWheel, isLightHexColor, invalidateWheelCache } from './wheel.js';
 import { launchJackpotConfetti, clearCelebrationTimeouts } from './confetti.js';
 
@@ -268,6 +268,7 @@ function setMobileTab(tabName) {
     } else if (nextTab === 'history') {
         activateDesktopTab('history');
     } else if (nextTab === 'wheel') {
+        armSpinGuard(450);
         requestAnimationFrame(() => {
             resizeCanvas();
             ensureAnimationLoopRunning();
@@ -316,6 +317,7 @@ if (mobileQuickSpinFromEntriesBtn) {
         soundEngine.unlock();
         soundEngine.init();
         setMobileTab('wheel');
+        spinGuardUntil = 0;
         setTimeout(() => {
             if (state.options.length >= 2) {
                 triggerSpin();
@@ -342,6 +344,11 @@ const FUNNY_WINNER_QUOTES = [
 
 let rafId = null;
 let lastWheelRenderTime = 0;
+let spinGuardUntil = 0;
+
+function armSpinGuard(ms = 500) {
+    spinGuardUntil = Math.max(spinGuardUntil, performance.now() + ms);
+}
 
 function ensureAnimationLoopRunning() {
     if (rafId === null) {
@@ -352,6 +359,7 @@ function ensureAnimationLoopRunning() {
 
 function triggerSpin() {
     if (state.isSpinning || state.isRevealingWinner) return;
+    if (performance.now() < spinGuardUntil) return;
     if (state.options.length < 2) {
         const msg = state.options.length === 1
             ? `Only "${state.options[0].text}" remains! Add entries or load a preset to spin again.`
@@ -737,6 +745,7 @@ function closeWinnerModal() {
     winnerModal.classList.add('hidden');
     winnerModal.classList.remove('flex');
     syncModalBodyLock();
+    armSpinGuard(550);
     state.isIdleMoving = true;
     ensureAnimationLoopRunning();
 }
@@ -1038,48 +1047,10 @@ function renderHistoryList() {
  * EVENT LISTENERS & SMART TOUCH INTERACTIONS
  * ============================================================================
  */
+// Only explicit Spin controls (Spin button & Center SPIN hub) trigger a spin.
+// Tapping or scrolling across the outer wheel canvas will never accidentally spin.
 mainSpinBtn.addEventListener('click', triggerSpin);
 centerHubBtn.addEventListener('click', triggerSpin);
-
-// Smart Touch Support on Wheel Canvas:
-// - Clean tap OR intentional horizontal flick triggers spin
-// - Vertical scrolling NEVER accidentally triggers a spin!
-let touchStartX = 0;
-let touchStartY = 0;
-let touchStartTime = 0;
-let lastTouchHandledAt = 0;
-
-canvas.addEventListener('touchstart', (e) => {
-    if (e.touches.length === 1) {
-        touchStartX = e.touches[0].clientX;
-        touchStartY = e.touches[0].clientY;
-        touchStartTime = performance.now();
-    }
-}, { passive: true });
-
-canvas.addEventListener('touchend', (e) => {
-    if (e.changedTouches.length === 0) return;
-    const touch = e.changedTouches[0];
-    const dx = touch.clientX - touchStartX;
-    const dy = touch.clientY - touchStartY;
-    const absX = Math.abs(dx);
-    const absY = Math.abs(dy);
-    const dt = performance.now() - touchStartTime;
-
-    const isCleanTap = absX < 12 && absY < 12 && dt < 360;
-    const isHorizontalFlick = absX > 40 && absX > absY * 1.5 && dt < 450;
-
-    if (isCleanTap || isHorizontalFlick) {
-        lastTouchHandledAt = Date.now();
-        triggerSpin();
-    }
-}, { passive: true });
-
-canvas.addEventListener('click', () => {
-    // Prevent double trigger from synthetic click following touchend
-    if (Date.now() - lastTouchHandledAt < 450) return;
-    triggerSpin();
-});
 
 // Spin Duration Slider, Custom Number Input & Quick Preset Pills
 function setSpinDurationSeconds(sec) {
@@ -1544,6 +1515,7 @@ function closeDonateModal() {
     donateModal.classList.add('hidden');
     donateModal.classList.remove('flex');
     syncModalBodyLock();
+    armSpinGuard(450);
 }
 
 if (donateBtn) donateBtn.addEventListener('click', openDonateModal);
@@ -1660,6 +1632,7 @@ function closeThemeModal() {
     themeModal.classList.add('hidden');
     themeModal.classList.remove('flex');
     syncModalBodyLock();
+    armSpinGuard(450);
 }
 
 function switchRandomNextTheme() {
@@ -2364,6 +2337,7 @@ function closeHostQrModal() {
     hostQrModal.classList.add('hidden');
     hostQrModal.classList.remove('flex');
     syncModalBodyLock();
+    armSpinGuard(450);
 }
 
 if (hostLiveBtn) hostLiveBtn.addEventListener('click', openHostQrModal);
@@ -2521,11 +2495,11 @@ function initApp() {
         ensureHostRoom(false);
     }
 
-    // Idle-preload Tone.js so first-tap audio unlocks synchronously on mobile Safari & Chrome
+    // Warm Tone.js HTTP cache on idle without instantiating AudioContext before user gesture
     if (typeof window.requestIdleCallback === 'function') {
-        window.requestIdleCallback(() => preloadTone().catch(() => {}), { timeout: 2000 });
+        window.requestIdleCallback(() => warmToneCache(), { timeout: 2000 });
     } else {
-        setTimeout(() => preloadTone().catch(() => {}), 1000);
+        setTimeout(() => warmToneCache(), 1000);
     }
 }
 
